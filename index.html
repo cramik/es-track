@@ -1,0 +1,1790 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ES track (static)</title>
+<style>
+  *{box-sizing:border-box}
+  html,body{margin:0;background:#0a0d12;color:#e6edf7;
+    font:13px/1.35 ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}
+  #top{position:sticky;top:0;z-index:2;display:flex;align-items:flex-end;
+    flex-wrap:wrap;gap:16px 28px;padding:11px 16px;background:linear-gradient(#0d1219,#0a0e14);
+    border-bottom:1px solid #1b2230}
+  .brand{font-weight:700;letter-spacing:.15em;font-size:12px;color:#5f7da3;
+    padding-bottom:7px;white-space:nowrap}
+  .big span{font:600 27px ui-monospace,Menlo,Consolas,monospace;color:#eaf2ff}
+  .kv span{font:600 14px ui-monospace,Menlo,Consolas,monospace;color:#c6d4e6}
+  .kv small,.big small{display:block;font-size:9.5px;color:#5f6c7d;
+    letter-spacing:.09em;text-transform:uppercase;margin-top:2px}
+  #dot{margin-left:auto;width:9px;height:9px;border-radius:50%;
+    background:#f26d6d;box-shadow:0 0 9px #f26d6d90;margin-bottom:10px}
+  #dot.on{background:#31c48d;box-shadow:0 0 9px #31c48d90}
+  #gmb,#smb,#vmb,#inf{cursor:pointer;user-select:none}
+  #gmb:hover span,#smb:hover span,#vmb:hover span,#inf:hover span{color:#fff}
+  #panel{position:fixed;inset:0;background:#05070add;display:none;overflow:auto;z-index:9}
+  #panel.on{display:block}
+  #panel .card{max-width:860px;margin:44px auto;padding:24px 26px;border:1px solid #1e2632;
+    border-radius:12px;background:#0d1117;color:#c6d4e6;font:12px/1.55 ui-sans-serif,system-ui}
+  #panel h2{margin:0 0 6px;font:600 12px ui-sans-serif,system-ui;color:#eaf2ff;
+    letter-spacing:.09em;text-transform:uppercase}
+  #panel p{margin:0 0 16px;color:#8fa3ba}
+  #panel dl{display:grid;grid-template-columns:140px 1fr;gap:7px 16px;margin:0 0 20px}
+  #panel dt{font:600 11px ui-monospace,Menlo,Consolas,monospace;color:#9fb0c6}
+  #panel dd{margin:0;color:#8fa3ba}
+  #panel code{font:11px ui-monospace,Menlo,Consolas,monospace;color:#e0a23a}
+  #infx{float:right;cursor:pointer;color:#5f6c7d;
+    font:600 13px ui-monospace,Menlo,Consolas,monospace}
+  #infx:hover{color:#fff}
+  #wrap{padding:0 0 18px}
+  canvas{display:block;width:100%}
+  #hzb{cursor:pointer;user-select:none}
+  #hzb:hover span{color:#fff}
+</style></head>
+<body>
+<div id="top">
+  <div class="brand">ES&nbsp;TRACK</div>
+  <div class="big"><span id="cons">—</span><small>consensus ES</small></div>
+  <div class="kv"><span id="ref">—</span><small>reference</small></div>
+  <div class="kv"><span id="live">—</span><small>live rows</small></div>
+  <div class="kv"><span id="rate">—</span><small>price chg / min</small></div>
+  <div class="kv"><span id="clock">—</span><small>utc</small></div>
+  <div class="kv"><span id="flags">—</span><small>stale / off</small></div>
+  <div class="kv"><span id="perf">—</span><small>push · draw · fps</small></div>
+  <div class="kv" id="gmb" title="group by quote bands, venue kind, or no grouping (g)">
+    <span id="gm">quote bands</span><small>group mode · g</small></div>
+  <div class="kv" id="smb" title="order rows by price, accuracy, volatility, speed, or name (s)">
+    <span id="sm">price order</span><small>sort · s</small></div>
+  <div class="kv" id="vmb" title="big number: quotes, day percent, or year-to-date (v)">
+    <span id="vm">quotes</span><small>view · v</small></div>
+  <div class="kv" id="inf" title="what every number on this page means (i)">
+    <span>?</span><small>info · i</small></div>
+  <a class="kv" href="overlay.html" style="text-decoration:none" title="all venues on one % chart">
+    <span>&#8599;</span><small>overlay</small></a>
+  <div class="kv" id="hzb" title="update rate: every display frame with new data, or a fixed rate per second (h)"><span id="hzl">-</span><small>rate &middot; h</small></div>
+  <div id="dot"></div>
+</div>
+<div id="wrap"><canvas id="c"></canvas></div>
+<div id="panel"><div class="card">
+  <span id="infx">close &#10005;</span>
+  <h2>What this page is</h2>
+  <p>Every venue is normalised into ES (E-mini S&amp;P) points, so each row answers
+     \"what does this venue think ES is worth right now\". Every price below is ES points.
+     No server: this page opens every venue's public feed itself and builds a
+     snapshot at the rate set under <b>rate</b>, then the canvas redraws.</p>
+  <h2>Header</h2>
+  <dl>
+    <dt>consensus ES</dt><dd>Median of the rows that are fresh enough to vote. A row more than
+      2.5 points off the median is trimmed out and counted under \"off\".</dd>
+    <dt>reference</dt><dd>The venue that currently defines ES for everything else: the freshest
+      fresh row, preferring one that quotes ES itself and one the consensus has not trimmed.</dd>
+    <dt>live rows</dt><dd>Rows with an ES price / all rows wired up.</dd>
+    <dt>price chg / min</dt><dd>Quote updates per minute summed across every row &mdash; how busy the
+      whole book is, not any single venue.</dd>
+    <dt>utc</dt><dd>Timestamp of the snapshot being drawn.</dd>
+    <dt>stale / off</dt><dd>Left: rows whose exchange timestamp is over 30 s old. Right: rows
+      flagged <code>O</code>, sitting past the consensus trim threshold.</dd>
+    <dt>push &middot; draw &middot; fps</dt><dd>Snapshots per second built in this page,
+      canvas build time in ms, frames painted / display refreshes per second (it
+      only repaints when a snapshot arrives), then snapshot age in ms at arrival /
+      at paint (browser clock minus the server's stamp; same machine, so a climbing number
+      is a queue building between server and screen).</dd>
+    <dt>group mode</dt><dd><code>g</code> cycles quote bands (price clusters whose width comes
+      from the pack's own dispersion), venue kind, and no grouping (one dense ladder).</dd>
+    <dt>sort mode</dt><dd><code>s</code> reorders the rows inside each group: <code>price</code>
+      (the ladder, default), <code>accuracy</code> (lowest <code>trk</code> first &mdash; best
+      tracking at the top), <code>volatility</code> (highest <code>vol</code> first &mdash;
+      busiest at the top), or <code>speed</code> (lowest <code>age</code> first &mdash; the
+      freshest venue stamp at the top, so a 600 s delayed tape sinks), or
+      <code>alphabetical</code> (name order, so nothing moves as prices drift). Rows
+      with no window, or no venue timestamp, sort last.</dd>
+    <dt>view mode</dt><dd><code>v</code> switches the big number between the ES price
+      (<code>quotes</code>), <code>day %</code>, and <code>ytd %</code>. Day change comes from
+      the venue's own previous close; a venue that publishes none shows the pack median
+      day move with a <code>~</code>. YTD is that venue's price against the year-start ES
+      level, so the same view still exposes a venue that is quoting wrong.</dd>
+  </dl>
+  <h2>Tile</h2>
+  <dl>
+    <dt>name / age</dt><dd>Venue-instrument, and top right the age of the venue's own exchange
+      stamp. It turns amber with an <code>S</code> prefix past 30 s. A leading
+      <code>~</code> means the venue publishes no exchange stamp at all, so the number is
+      instead the time since we last received anything from it.</dd>
+    <dt>big number</dt><dd>ES-equivalent price, with divergence from the consensus in points:
+      green inside the pack, amber wide, red outlier.</dd>
+    <dt>sparkline</dt><dd>That venue's own ES series since this page loaded.</dd>
+    <dt>trk</dt><dd>Accuracy: RMS distance from the consensus over the last 180 s, in points.
+      Low means it agrees with the pack. Green under 0.6, amber under 2, red beyond.</dd>
+    <dt>vol</dt><dd>Volatility: points travelled per minute over the same window, sampled once
+      per second so a chatty socket is not counted more than a slow poller.</dd>
+    <dt>spk</dt><dd>Biggest single jump in that window. It only turns red when it dwarfs the
+      venue's own typical jump, so a normally jumpy venue does not read as spiking.</dd>
+    <dt>bottom row</dt><dd>The venue's raw quote, its updates per minute, and either the HTTP
+      round trip in ms or <code>push</code> when the quote arrived on a socket &mdash; there is no
+      request to time, only the age above.</dd>
+    <dt>warm-up</dt><dd><code>trk</code>/<code>vol</code>/<code>spk</code> need a little history,
+      so they fill in shortly after a client connects rather than instantly.</dd>
+  </dl>
+  <p>Click a tile for the single-quote view, Esc to go back. <code>g</code> groups,
+     <code>i</code> reopens this.</p>
+</div></div>
+<script>
+const CFG = {"LEVEL":["POLY-PERP","TRADEXYZ","BITGET","BG-SP500","BG-RSPY","MEXC","MX-500","MX-500C","MX-500D1","HTX","HTX-500","DERIBIT","PHEMEX","GATE","GT-SPY","OKX-XSPY","OKX-SWAP","OKX-XSPC","OKX-500","ARCUS","BN-SPYB","SPYB-SOL","SPYx-SOL","SPYON-SOL","RH-SPY","ETH-SPYON","BSC-SPYON","BSC-SPYB","SPYx-DEX","SPYB-DEX","RH-POOL","BSC-POOL","CAP-US500","EC-SPX500","B2-SPXUSD","TN-US500","IMPLIEDOPEN"],"ANCHORED":{"POLY-PERP":"pperp","TRADEXYZ":"txyz","CAP-US500":"cap500","EC-SPX500":"ec500","B2-SPXUSD":"b2spx","TN-US500":"tn500","BITGET":"spy","MEXC":"spy","HTX":"spy","DERIBIT":"spy","BG-SP500":"spx","BG-RSPY":"spy","MX-500":"spx","MX-500C":"spx","MX-500D1":"spx","HTX-500":"spx","GT-SPY":"spy","OKX-XSPY":"spy","OKX-SWAP":"spy","OKX-XSPC":"spy","OKX-500":"spx","GATE":"spx","PHEMEX":"spy","BN-SPYB":"spy","SPYON-SOL":"spy","SPYB-SOL":"spy","SPYx-SOL":"spy","ARCUS":"spy","RH-SPY":"spy","ETH-SPYON":"spy","BSC-SPYON":"spy","BSC-SPYB":"spy","SPYx-DEX":"spy","SPYB-DEX":"spy","RH-POOL":"spy","BSC-POOL":"spy"},"FIELDS":["name","es","dev","age","rage","lat","upd","ok","err","flag","quote","chg60","chg300","chg_sess","chg_day","note","trk","vol","spk","med","xfer","tchg","xchg"],"WS_SPY":[{"name":"BITGET","kind":"bitget","tag":"SPYUSDT perp","anchor":"spy","url":"wss://ws.bitget.com/v2/ws/public","sub":{"op":"subscribe","args":[{"instType":"USDT-FUTURES","channel":"ticker","instId":"SPYUSDT"}]}},{"name":"MEXC","kind":"mexc","tag":"SPY_USDT perp","anchor":"spy","url":"wss://contract.mexc.com/edge","sub":{"method":"sub.ticker","param":{"symbol":"SPY_USDT"}}},{"name":"HTX","kind":"htx","tag":"SPY-USDT swap","anchor":"spy","url":"wss://api.hbdm.com/linear-swap-ws","sub":{"sub":"market.SPY-USDT.detail","id":"spy"}},{"name":"DERIBIT","kind":"deribit","tag":"SPY_USDC perp","anchor":"spy","url":"wss://www.deribit.com/ws/api/v2","sub":{"jsonrpc":"2.0","id":1,"method":"public/subscribe","params":{"channels":["ticker.SPY_USDC-PERPETUAL.100ms"]}}},{"name":"BG-SP500","kind":"bitget","tag":"SP500USDT perp","anchor":"spx","url":"wss://ws.bitget.com/v2/ws/public","sub":{"op":"subscribe","args":[{"instType":"USDT-FUTURES","channel":"ticker","instId":"SP500USDT"}]}},{"name":"BG-RSPY","kind":"bitget","tag":"RSPY spot","anchor":"spy","url":"wss://ws.bitget.com/v2/ws/public","sub":{"op":"subscribe","args":[{"instType":"SPOT","channel":"ticker","instId":"RSPYUSDT"}]}},{"name":"MX-500","kind":"mexc","tag":"SPX500_USDT perp","anchor":"spx","url":"wss://contract.mexc.com/edge","sub":{"method":"sub.ticker","param":{"symbol":"SPX500_USDT"}}},{"name":"MX-500C","kind":"mexc","tag":"SPX500_USDC perp","anchor":"spx","url":"wss://contract.mexc.com/edge","sub":{"method":"sub.ticker","param":{"symbol":"SPX500_USDC"}}},{"name":"MX-500D1","kind":"mexc","tag":"SPX500_USD1 perp","anchor":"spx","url":"wss://contract.mexc.com/edge","sub":{"method":"sub.ticker","param":{"symbol":"SPX500_USD1"}}},{"name":"HTX-500","kind":"htx","tag":"SPX500-USDT swap","anchor":"spx","url":"wss://api.hbdm.com/linear-swap-ws","sub":{"sub":"market.SPX500-USDT.detail","id":"spx"}},{"name":"GT-SPY","kind":"gate","tag":"SPY_USDT perp","anchor":"spy","url":"wss://fx-ws.gateio.ws/v4/ws/usdt","sub":{"channel":"futures.tickers","event":"subscribe","payload":["SPY_USDT"]}},{"name":"OKX-XSPY","kind":"okx","tag":"XSPY-USDT spot","anchor":"spy","url":"wss://ws.okx.com/ws/v5/public","sub":{"op":"subscribe","args":[{"channel":"tickers","instId":"XSPY-USDT"}]}},{"name":"OKX-SWAP","kind":"okx","tag":"SPY-USDT-SWAP","anchor":"spy","url":"wss://ws.okx.com/ws/v5/public","sub":{"op":"subscribe","args":[{"channel":"tickers","instId":"SPY-USDT-SWAP"}]}},{"name":"OKX-XSPC","kind":"okx","tag":"XSPY-USDC spot","anchor":"spy","url":"wss://ws.okx.com/ws/v5/public","sub":{"op":"subscribe","args":[{"channel":"tickers","instId":"XSPY-USDC"}]}},{"name":"OKX-500","kind":"okx","tag":"US500-USDT-SWAP","anchor":"spx","url":"wss://ws.okx.com/ws/v5/public","sub":{"op":"subscribe","args":[{"channel":"tickers","instId":"US500-USDT-SWAP"}]}},{"name":"GATE","kind":"gate","tag":"SPX500_USDT perp","anchor":"spx","url":"wss://fx-ws.gateio.ws/v4/ws/usdt","sub":{"channel":"futures.tickers","event":"subscribe","payload":["SPX500_USDT"]}},{"name":"PHEMEX","kind":"phemex","tag":"SPYon spot","anchor":"spy","url":"wss://ws.phemex.com","sub":{"id":1,"method":"spot_market24h.subscribe","params":[]}}],"WS_KEEPALIVE":{"bitget":[25,"ping"],"mexc":[15,"{\"method\": \"ping\"}"],"deribit":[25,"{\"jsonrpc\": \"2.0\", \"id\": 9, \"method\": \"public/test\", \"params\": {}}"],"phemex":[20,"{\"id\": 0, \"method\": \"server.ping\", \"params\": []}"]},"REST_SPY":[{"name":"BN-SPYB","tag":"SPYB spot","anchor":"spy","url":"https://data-api.binance.vision/api/v3/ticker/24hr?symbol=SPYBUSDT","price":["lastPrice"],"ts":["closeTime"],"prev":["openPrice"]},{"name":"SPYON-SOL","tag":"SPYon Ondo","anchor":"spy","url":"https://api.jup.ag/price/v3?ids=k18WJUULWheRkSpSquYGdNNmtuE2Vbw1hpuUi92ondo,SPYBo66VJPFjh1pXMb9Le53kDYWTK1zzYVDeVRWtsbi,XsoCS1TfEyfFhfvj8EtZ528L3CaKBDBRqRapnBbDF2W","pick_key":"k18WJUULWheRkSpSquYGdNNmtuE2Vbw1hpuUi92ondo","price":["usdPrice"],"ts":null},{"name":"SPYB-SOL","tag":"SPYB Solana","anchor":"spy","url":"https://api.jup.ag/price/v3?ids=k18WJUULWheRkSpSquYGdNNmtuE2Vbw1hpuUi92ondo,SPYBo66VJPFjh1pXMb9Le53kDYWTK1zzYVDeVRWtsbi,XsoCS1TfEyfFhfvj8EtZ528L3CaKBDBRqRapnBbDF2W","pick_key":"SPYBo66VJPFjh1pXMb9Le53kDYWTK1zzYVDeVRWtsbi","price":["usdPrice"],"ts":null},{"name":"SPYx-SOL","tag":"SPYx xStock","anchor":"spy","url":"https://api.jup.ag/price/v3?ids=k18WJUULWheRkSpSquYGdNNmtuE2Vbw1hpuUi92ondo,SPYBo66VJPFjh1pXMb9Le53kDYWTK1zzYVDeVRWtsbi,XsoCS1TfEyfFhfvj8EtZ528L3CaKBDBRqRapnBbDF2W","pick_key":"XsoCS1TfEyfFhfvj8EtZ528L3CaKBDBRqRapnBbDF2W","price":["usdPrice"],"ts":null},{"name":"ARCUS","tag":"SPY-USD perp","anchor":"spy","pick":"arcus","url":"https://api.arcus.xyz/v1/markets","price":["lastTradePrice"],"ts":null}],"REST_EVERY":{"https://external-api.kalshi.com/trade-api/v2/margin/markets/KXUS500PERP":0.5,"https://data-api.binance.vision/api/v3/ticker/24hr?symbol=SPYBUSDT":0.5,"https://api.arcus.xyz/v1/markets":1.0,"https://impliedopen.com/api/v1/implied/s-and-p-500":3.0,"https://api.jup.ag/price/v3?ids=k18WJUULWheRkSpSquYGdNNmtuE2Vbw1hpuUi92ondo,SPYBo66VJPFjh1pXMb9Le53kDYWTK1zzYVDeVRWtsbi,XsoCS1TfEyfFhfvj8EtZ528L3CaKBDBRqRapnBbDF2W":3.0},"DEX_SPY":[{"name":"RH-SPY","tag":"Robinhood Chain SPY","anchor":"spy","addr":"0x117cc2133c37B721F49dE2A7a74833232B3B4C0C"},{"name":"ETH-SPYON","tag":"Ethereum SPYon Ondo","anchor":"spy","addr":"0xFeDC5f4a6c38211c1338aa411018DFAf26612c08"},{"name":"BSC-SPYON","tag":"BSC SPYon Ondo","anchor":"spy","addr":"0x6a708EAD771238919D85930b5a0f10454E1C331a"},{"name":"BSC-SPYB","tag":"BSC SPYB","anchor":"spy","addr":"0x7138b48df7D98D7e3cc221BfE7192D0a178182D8"},{"name":"SPYx-DEX","tag":"SPYx xStock pools","anchor":"spy","addr":"XsoCS1TfEyfFhfvj8EtZ528L3CaKBDBRqRapnBbDF2W"},{"name":"SPYB-DEX","tag":"SPYB Solana pools","anchor":"spy","addr":"SPYBo66VJPFjh1pXMb9Le53kDYWTK1zzYVDeVRWtsbi"}],"POOLS":[{"name":"RH-POOL","tag":"Robinhood SPY/USDG uni v3","anchor":"spy","http":"https://robinhood.drpc.org","ws":"wss://robinhood.drpc.org","pool":"0xa7Bb1AC63BBaB0C44316E6c8C455213441689167","base":"0x117cc2133c37B721F49dE2A7a74833232B3B4C0C","quote":"0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168","dec_base":18,"dec_quote":6},{"name":"BSC-POOL","tag":"BSC SPYB/USDT pancake v3","anchor":"spy","http":"https://bsc-dataseed.bnbchain.org","ws":"wss://bsc-rpc.publicnode.com","pool":"0x7aA6d92Fc369A8C1EDc631A3aAc44eFB0808ddbF","base":"0x7138b48df7D98D7e3cc221BfE7192D0a178182D8","quote":"0x55d398326f99059fF775485246999027B3197955","dec_base":18,"dec_quote":18}],"SWAP_V3":"0xc42079f94a6350d7e6235f29174924f928cc2ac818eb64fed8004e115fbcca67","PHEMEX_SPOT":"SSPYONUSDT","IOPEN_URL":"https://impliedopen.com/api/v1/implied/s-and-p-500","PPERP_BASE":"https://api.perpetuals.polymarket.com","PPERP_WS":"wss://ws.perpetuals.polymarket.com/v1/ws","PPERP_SYMBOL":"SP500-USD","HL_INFO":"https://api.hyperliquid.xyz/info","HL_WS":"wss://api.hyperliquid.xyz/ws","TRADEXYZ_COIN":"xyz:SP500","TRADEXYZ_DEX":"xyz","CAP_WS":"wss://pusher-cc.backend-capital.com/app/app_key?protocol=7&client=js&version=8.4.0&flash=false","CAP_CHANNEL":"21680337780298948","EC_WS":"wss://instruments.eightcap.com/v1/ws/prices?uid=zmixzja0&ruid=mguzogux","EC_SYMBOL":"SPX500","B2_WS":"wss://bbp-ts-api-b2primemu.flexprotect.org/marketdata/v5/guest/","B2_MARKET":"cfd.spx_usd","TN_WS":"wss://delayed.tradenation.com/socket.io/?EIO=3&transport=websocket","TN_QUOTE":872703,"ANCHOR_ALPHA":0.2,"TAPE_FRESH_S":30.0,"XFER_MAX":2.0,"CONSENSUS_FRESH_S":10.0,"CONSENSUS_MAX_DEV":2.5,"WS_SILENT_S":60,"REF_RANK":["B2-SPXUSD","EC-SPX500","CAP-US500","POLY-PERP","BITGET"],"DEX_MIN_VOL24":25000.0,"DEX_MIN_TXNS24":200,"MET_WIN":180.0,"MET_EVERY":2.0,"PUSH_HZ":10.0,"INTERVAL":1.5,"YTD_BASE":6900.5,"ENABLE":{"spy":true,"iopen":true,"pperp":true,"txyz":true,"brokers":true}};
+/* static_engine.js -- futures_tracker + dashboard.payload(), in the browser.
+
+The static dashboard has no server: this file opens every venue's public feed
+straight from the page and builds the same push message dashboard.py sends over
+/ws, so the tile and overlay UIs run unchanged. build_static.py inlines it into
+static/index.html and static/overlay.html together with CFG, a JSON dump of the
+venue tables in futures_tracker.py (one source of truth for symbols and URLs).
+
+What a browser cannot reach, and so is missing here (see build_static.SKIP):
+  TV, TV-*   data.tradingview.com answers 403 to any Origin but its own
+  KALSHI     external-api.kalshi.com answers 403 to a foreign Origin
+  PX-US500   PrimeXBT's bars endpoint sends no CORS header
+Eightcap's config call has no CORS either, so its socket URL is fetched once
+at build time and embedded (CFG.EC_WS).
+
+Anchor tape: with TradingView gone, the ES level everything is scaled to is
+impliedopen's inputs.futures_price (Yahoo ES=F), paired with each class's quote
+at meta.futures_market_time -- the same time-aligned, per-print EMA that
+futures_tracker.learn_anchors() runs against TV.
+*/
+'use strict';
+const ENGINE = (() => {
+  const C = CFG;
+  const TAPE = 'IMPLIEDOPEN';
+  const now = () => (performance.timeOrigin + performance.now()) / 1000;
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+  // ------------------------------------------------------------- utilities
+  function num(v) {
+    if (v == null) return null;
+    if (typeof v === 'number') return Number.isFinite(v) ? v : null;
+    const s = String(v).replace(/,/g, '').replace(/\+/g, '').trim();
+    if (!s) return null;
+    const f = Number(s);
+    return Number.isFinite(f) ? f : null;
+  }
+  const epochOf = v => { v = num(v); return v == null ? null : (v > 1e11 ? v / 1000 : v); };
+  function epochUnit(v, unit = 'ms') {
+    v = num(v);
+    if (v == null) return null;
+    if (v < 1e10) return v;
+    return v / ({ns: 1e9, us: 1e6, ms: 1e3, s: 1}[unit] || 1e3);
+  }
+  const r2 = v => Math.round(v * 100) / 100;
+  const fmt2 = v => v.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+  const fmt0 = v => v.toLocaleString('en-US', {maximumFractionDigits: 0});
+  const pyf = v => (v == null ? 'None' : String(v));
+  function median(a) {
+    const s = [...a].sort((x, y) => x - y), n = s.length;
+    return n % 2 ? s[(n - 1) >> 1] : (s[n / 2 - 1] + s[n / 2]) / 2;
+  }
+  // index of the last [t, v] pair with t <= x, or -1
+  function lastAtOrBefore(arr, x) {
+    let lo = 0, hi = arr.length;
+    while (lo < hi) { const m = (lo + hi) >> 1; if (arr[m][0] <= x) lo = m + 1; else hi = m; }
+    return lo - 1;
+  }
+  function dig(obj, path) {
+    for (const k of path || []) { if (obj == null) return null; obj = obj[k]; }
+    return obj === undefined ? null : obj;
+  }
+  function findObj(node, key, value) {
+    const want = String(value).toUpperCase();
+    if (Array.isArray(node)) {
+      for (const v of node) { const h = findObj(v, key, value); if (h) return h; }
+    } else if (node && typeof node === 'object') {
+      if (String(node[key] ?? '').toUpperCase() === want) return node;
+      for (const v of Object.values(node)) { const h = findObj(v, key, value); if (h) return h; }
+    }
+    return null;
+  }
+  async function gunzip(buf) {
+    const s = new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'));
+    return new Response(s).text();
+  }
+
+  // ------------------------------------------------------------ source state
+  const S = {};
+  function src(name) {
+    return S[name] || (S[name] = {
+      price: null, exch_ts: null, recv_ts: null, lat_ms: null, note: '', ok: 0, err: 0,
+      last_err: null, ticks: [], samples: [], changes: 0, extra: {}, xfer: [], chg_xts: null});
+  }
+  let CHANGED = true;            // anything published or failed since the last push
+  function publish(name, price, exch_ts, lat_ms, note, extra, t) {
+    CHANGED = true;
+    const st = src(name);
+    t = t || now();
+    const prev = st.price;
+    extra = extra || {};
+    st.ok++; st.recv_ts = t; st.lat_ms = lat_ms ?? null; st.note = note || '';
+    const keep = {};
+    for (const [k, v] of Object.entries(st.extra))
+      if (k.startsWith('prev_') && v != null && extra[k] == null) keep[k] = v;
+    st.extra = Object.assign(keep, extra);
+    if (price != null) {
+      st.price = price;
+      st.exch_ts = exch_ts || null;
+      if (exch_ts) {
+        st.xfer.push(t - exch_ts);
+        if (st.xfer.length > 400) st.xfer.splice(0, 200);
+      }
+      st.samples.push([t, price]);
+      if (st.samples.length > 40000) st.samples.splice(0, 10000);
+      if (prev == null || Math.abs(price - prev) > 1e-9) {
+        st.changes++;
+        st.chg_xts = exch_ts || null;
+        st.ticks.push([t, price]);
+        if (st.ticks.length > 20000) st.ticks.splice(0, 5000);
+      }
+    }
+    return prev;
+  }
+  function fail(name, err) {
+    CHANGED = true;
+    const st = src(name);
+    st.err++;
+    st.last_err = String(err && err.message ? err.message : err).slice(0, 180);
+    st.recv_ts = now();
+  }
+  function xferS(name) {
+    const xs = src(name).xfer.slice(-300).sort((a, b) => a - b);
+    if (!xs.length) return null;
+    const est = Math.max(0, xs[Math.floor(xs.length * 0.1)]);
+    return est <= C.XFER_MAX ? Math.round(est * 1000) / 1000 : null;
+  }
+  function pxAt(name, t) {
+    const s = src(name).samples;
+    if (!s.length || s[0][0] > t) return null;
+    const i = lastAtOrBefore(s, t);
+    return i >= 0 ? s[i][1] : null;
+  }
+
+  // -------------------------------------------------------------- transport
+  async function http(url, opts = {}, timeout = 10) {
+    const ac = new AbortController();
+    const tm = setTimeout(() => ac.abort(), timeout * 1000);
+    const t0 = performance.now();
+    try {
+      const r = await fetch(url, {...opts, signal: ac.signal, cache: 'no-store'});
+      const body = await r.text();
+      return {status: r.status, headers: r.headers, lat: performance.now() - t0, t: now(),
+              json: () => JSON.parse(body)};
+    } finally {
+      clearTimeout(tm);
+    }
+  }
+  const postJSON = (url, obj, timeout) =>
+    http(url, {method: 'POST', headers: {'Content-Type': 'application/json'},
+               body: JSON.stringify(obj)}, timeout);
+
+  // Fixed-rate poll with 429 backoff -- futures_tracker.Pacer.
+  function loop(base, body, cap = 30) {
+    const p = {base, period: base, next: now()};
+    p.check = r => {
+      if (r.status === 429) {
+        p.period = Math.min(cap, p.period * 2);
+        const ra = parseFloat(r.headers.get('retry-after')) || 0;
+        p.next = Math.max(p.next, now() + ra);
+        throw new Error(`429 rate limited, polling every ${p.period}s`);
+      }
+      if (r.status >= 400) throw new Error(`HTTP ${r.status}`);
+      p.period = Math.max(p.base, p.period * 0.8);
+    };
+    (async () => {
+      for (;;) {
+        try { await body(p); } catch (e) { /* body reports its own failures */ }
+        p.next += p.period;
+        const t = now();
+        if (p.next < t) p.next = t;
+        await sleep((p.next - t) * 1000);
+      }
+    })();
+  }
+
+  // Reconnecting socket. `ka` = [seconds, frame] keepalive; a socket silent for
+  // `silent` seconds is torn down and rebuilt (half-open after a network change).
+  const SOCKS = [];
+  let STOPPED = false;
+  // Chrome caps live websockets per renderer (~30), and a same-origin
+  // navigation or reload does not release the old page's sockets for tens of
+  // seconds -- every new handshake then dies at once with 1006. Closing them
+  // ourselves on pagehide frees the slots immediately.
+  addEventListener('pagehide', () => {
+    STOPPED = true;
+    for (const s of SOCKS) { try { s.ws && s.ws.close(1000); } catch (e) {} }
+  });
+  addEventListener('pageshow', ev => { if (ev.persisted) location.reload(); });
+  function openSock(o) {
+    const names = o.names || [o.name];
+    const failAll = e => names.forEach(n => fail(n, e));
+    const rec = {name: names.join(','), url: o.url, ws: null, opens: 0, fails: 0};
+    SOCKS.push(rec);
+    // Chrome throttles websocket handshakes when many fail at once (seen right
+    // after navigating away from a page that held ~25 sockets): a fixed 3 s
+    // retry kept every socket failing for ~30 s. Back off exponentially with
+    // jitter instead, and reset once a socket opens.
+    const retry = () => {
+      const s = Math.min(30, 2 * 2 ** Math.min(rec.fails++, 4));
+      setTimeout(start, s * (0.5 + Math.random()) * 1000);
+    };
+    function start() {
+      if (STOPPED) return;
+      let ws, kaT = null, wdT = null, lastMsg = now();
+      try { ws = new WebSocket(o.url); } catch (e) { failAll(e); retry(); return; }
+      rec.ws = ws;
+      if (o.binary) ws.binaryType = 'arraybuffer';
+      ws.onopen = () => {
+        rec.opens++;
+        rec.fails = 0;
+        lastMsg = now();
+        try { o.open && o.open(ws); } catch (e) { failAll(e); }
+        if (o.ka) kaT = setInterval(() => { if (ws.readyState === 1) ws.send(o.ka[1]); },
+                                    o.ka[0] * 1000);
+      };
+      ws.onmessage = ev => {
+        const t = now();
+        lastMsg = t;
+        try { o.msg(ev.data, t, ws); } catch (e) { failAll(e); }
+      };
+      ws.onclose = ev => {
+        clearInterval(kaT); clearInterval(wdT);
+        if (STOPPED) return;
+        failAll(`socket closed ${ev.code}${ev.reason ? ' ' + ev.reason : ''}`);
+        retry();
+      };
+      const silent = o.silent || C.WS_SILENT_S;
+      wdT = setInterval(() => {
+        if (now() - lastMsg > silent) { lastMsg = now(); try { ws.close(); } catch (e) {} }
+      }, 5000);
+    }
+    setTimeout(start, SOCKS.length * 60);          // stagger the opening handshakes
+  }
+
+  // ------------------------------------------------------- SPY-complex sockets
+  function spyPub(sp, px, ts, note, extra, t) {
+    if (px != null) publish(sp.name, px, ts, null, `${sp.tag} ${note}`.slice(0, 46), extra, t);
+  }
+  function spyHandle(sp, j, t) {
+    const k = sp.kind;
+    if (k === 'bitget') {
+      for (const d of j.data || [])
+        spyPub(sp, num(d.lastPr), epochOf(d.ts), `ws bid ${pyf(num(d.bidPr))}`,
+               {bid: num(d.bidPr), ask: num(d.askPr)}, t);
+    } else if (k === 'mexc') {
+      const d = j.data;
+      if (d && typeof d === 'object' && !Array.isArray(d))
+        spyPub(sp, num(d.lastPrice), epochOf(d.timestamp), 'ws tick',
+               {index: num(d.indexPrice)}, t);
+    } else if (k === 'htx') {
+      if (String(j.ch || '').endsWith('.detail')) {
+        const tk = j.tick || {};
+        spyPub(sp, num(tk.close), epochOf(j.ts || tk.ts), 'ws detail', {}, t);
+      }
+    } else if (k === 'deribit') {
+      const d = (j.params || {}).data || {};
+      spyPub(sp, num(d.last_price), epochOf(d.timestamp), `ws mark ${pyf(num(d.mark_price))}`,
+             {index: num(d.index_price)}, t);
+    } else if (k === 'okx') {
+      for (const d of j.data || [])
+        spyPub(sp, num(d.last), epochOf(d.ts), `ws bid ${pyf(num(d.bidPx))}`,
+               {bid: num(d.bidPx), ask: num(d.askPx)}, t);
+    } else if (k === 'gate') {
+      const res = j.result;
+      for (const d of Array.isArray(res) ? res : res ? [res] : [])
+        if (d && typeof d === 'object' && d.contract === subKey(sp))
+          spyPub(sp, num(d.last), epochOf(j.time_ms || d.time_ms),
+                 `ws mark ${pyf(num(d.mark_price))}`, {index: num(d.index_price)}, t);
+    } else if (k === 'phemex') {
+      const d = j.spot_market24h || {};
+      if (String(d.symbol || '').toUpperCase() !== C.PHEMEX_SPOT) return;
+      const sc = v => (v ? v / 1e8 : null);
+      const bid = sc(num(d.bidEp)), ask = sc(num(d.askEp));
+      spyPub(sp, sc(num(d.lastEp)), epochUnit(j.timestamp, 'ns'), `ws bid ${pyf(bid)}`,
+             {bid, ask, index: sc(num(d.indexEp))}, t);
+    }
+  }
+  // Instruments that share a venue endpoint share one socket (17 rows -> 7
+  // sockets), so a message is routed by the instrument it names.
+  function subKey(sp) {
+    const s = Array.isArray(sp.sub) ? sp.sub[0] : sp.sub;
+    switch (sp.kind) {
+      case 'bitget': case 'okx': return s.args[0].instId;
+      case 'mexc': return s.param.symbol;
+      case 'htx': return s.sub;
+      case 'gate': return s.payload[0];
+      default: return '*';
+    }
+  }
+  function msgKey(kind, j) {
+    switch (kind) {
+      case 'bitget': case 'okx': return (j.arg || {}).instId;
+      case 'mexc': return j.symbol;
+      case 'htx': return j.ch;
+      default: return '*';
+    }
+  }
+  function spyText(group, raw, t, ws) {
+    if (!raw || raw === 'pong') return;
+    let j;
+    try { j = JSON.parse(raw); } catch (e) { return; }
+    if (!j || typeof j !== 'object' || Array.isArray(j)) return;
+    if ('ping' in j) { ws.send(JSON.stringify({pong: j.ping})); return; }   // HTX keepalive
+    const kind = group[0].kind;
+    if (kind === 'gate') { group.forEach(sp => spyHandle(sp, j, t)); return; }  // per-item filter
+    const key = msgKey(kind, j);
+    for (const sp of group) if (key === '*' || subKey(sp) === key) spyHandle(sp, j, t);
+  }
+  function spySocket(group) {
+    const kind = group[0].kind, ka = C.WS_KEEPALIVE[kind];
+    const names = group.map(sp => sp.name);
+    let q = Promise.resolve();            // keep gzip frames in arrival order
+    openSock({
+      names, url: group[0].url, binary: kind === 'htx', ka: ka || null,
+      open: ws => {
+        for (const sp of group)
+          for (let m of Array.isArray(sp.sub) ? sp.sub : [sp.sub]) {
+            m = {...m};
+            if (kind === 'gate') m.time = Math.floor(now());
+            ws.send(JSON.stringify(m));
+          }
+      },
+      msg: (raw, t, ws) => {
+        if (typeof raw !== 'string') {
+          q = q.then(() => gunzip(raw)).then(s => spyText(group, s, t, ws))
+               .catch(e => names.forEach(n => fail(n, e)));
+          return;
+        }
+        spyText(group, raw, t, ws);
+      },
+    });
+  }
+
+  // ------------------------------------------------------------- REST venues
+  function arcusSpy(j) {
+    for (const m of (j || {}).markets || [])
+      if (String(m.marketDisplayName || '').toUpperCase() === 'SPY-USD') return m;
+    return {};
+  }
+  function spyRest() {
+    const groups = {};
+    for (const sp of C.REST_SPY) (groups[sp.url] = groups[sp.url] || []).push(sp);
+    for (const [url, specs] of Object.entries(groups)) {
+      loop(C.REST_EVERY[url] ?? C.INTERVAL, async p => {
+        let r, j;
+        try { r = await http(url); p.check(r); j = r.json(); }
+        catch (e) { specs.forEach(sp => fail(sp.name, e)); return; }
+        for (const sp of specs) {
+          try {
+            const base = sp.pick === 'arcus' ? arcusSpy(j)
+                       : sp.pick_key ? (j[sp.pick_key] || {})
+                       : sp.find ? (findObj(j, sp.find[0], sp.find[1]) || {}) : j;
+            const px = num(dig(base, sp.price));
+            const ts = sp.ts ? epochUnit(dig(base, sp.ts), sp.unit || 'ms') : null;
+            publish(sp.name, px, ts, r.lat, `${sp.tag} rest` + (ts ? '' : ' (no venue ts)'),
+                    {prev_day: sp.prev ? num(dig(base, sp.prev)) : null}, r.t);
+          } catch (e) { fail(sp.name, e); }
+        }
+      });
+    }
+  }
+
+  function wmedian(rows) {
+    rows = [...rows].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+    const half = rows.reduce((s, r) => s + r[1], 0) / 2;
+    let acc = 0;
+    for (const [v, w] of rows) { acc += w; if (acc >= half) return v; }
+    return rows[rows.length - 1][0];
+  }
+  function dexPools(pairs, addr) {
+    const out = [];
+    for (const p of pairs || []) {
+      const base = String(((p.baseToken || {}).address) || '').toLowerCase();
+      if (base !== addr.toLowerCase()) continue;
+      const px = num(p.priceUsd);
+      if (px == null || px <= 0) continue;
+      const vol = num((p.volume || {}).h24) || 0;
+      const liq = num((p.liquidity || {}).usd) || 0;
+      const tx = Object.values(((p.txns || {}).h24) || {}).reduce((s, v) => s + (parseInt(v) || 0), 0);
+      const pct = num((p.priceChange || {}).h24);
+      out.push([px, pct, Math.max(vol + 0.01 * liq, 1), vol, tx]);
+    }
+    return out;
+  }
+  function dexPrice(pairs, addr) {
+    const pools = dexPools(pairs, addr);
+    if (!pools.length) return [null, 0, 0];
+    return [wmedian(pools.map(p => [p[0], p[2]])), pools.length,
+            pools.reduce((s, p) => s + p[3], 0)];
+  }
+  function dexPrevPx(pairs, addr, pxNow) {
+    const pools = dexPools(pairs, addr).filter(p => p[1] != null && p[1] > -100);
+    if (!pools.length) return null;
+    if (pools.reduce((s, p) => s + p[3], 0) < C.DEX_MIN_VOL24 ||
+        pools.reduce((s, p) => s + p[4], 0) < C.DEX_MIN_TXNS24) return null;
+    const pct = wmedian(pools.map(p => [p[1], p[2]]));
+    const px = pxNow || dexPrice(pairs, addr)[0];
+    return px ? px / (1 + pct / 100) : null;
+  }
+  function dexFeed() {
+    const BASE = 'https://api.dexscreener.com/latest/dex/tokens/';
+    loop(Math.max(2, C.INTERVAL * 2), p => Promise.all(C.DEX_SPY.map(async sp => {
+      try {
+        const r = await http(BASE + sp.addr);
+        p.check(r);
+        const pairs = (r.json() || {}).pairs;
+        const [px, n, vol] = dexPrice(pairs, sp.addr);
+        publish(sp.name, px, null, r.lat,
+                px != null ? `${sp.tag} dex ${n} pools $${fmt0(vol)}/24h`
+                           : `${sp.tag} dex (no live pools)`,
+                {prev_day: dexPrevPx(pairs, sp.addr, px)}, r.t);
+      } catch (e) { fail(sp.name, e); }
+    })));
+  }
+
+  function impliedOpen() {
+    loop(C.REST_EVERY[C.IOPEN_URL] ?? 3, async p => {
+      try {
+        const r = await http(C.IOPEN_URL);
+        p.check(r);
+        const j = r.json(), inputs = j.inputs || {}, meta = j.meta || {};
+        const fut = num(inputs.futures_price), io = num(j.implied_open);
+        const ch = num(j.implied_change), vix = num(meta.vix);
+        let note = io != null ? `impl open ${fmt2(io)}` : 'implied open';
+        if (ch != null) note += ` (${ch >= 0 ? '+' : ''}${ch.toFixed(2)})`;
+        if (vix) note += ` VIX ${vix}`;
+        const mt = Date.parse(meta.futures_market_time);
+        publish(TAPE, fut, null, r.lat, note,
+                {implied_open: io, implied_change: ch, spot: num(inputs.spot_price),
+                 sigma_1d: num(j.sigma_1d), futures_ticker: meta.futures_ticker,
+                 reported: j.timestamp, mkt_ts: Number.isFinite(mt) ? mt / 1000 : null}, r.t);
+      } catch (e) { fail(TAPE, e); }
+    });
+  }
+
+  // ----------------------------------------------------------- on-chain pools
+  function poolFeed(sp) {
+    let orient = null;
+    const blk = new Map();
+    const rpc = async (method, params, timeout = 10) => {
+      const r = await postJSON(sp.http, {jsonrpc: '2.0', id: 1, method, params}, timeout);
+      const j = r.json();
+      if (j.error) throw new Error(j.error.message || 'rpc error');
+      return j.result;
+    };
+    async function side() {
+      if (orient == null) {
+        const t0 = await rpc('eth_call', [{to: sp.pool, data: '0x0dfe1681'}, 'latest']);
+        if (typeof t0 !== 'string' || t0.length < 42) throw new Error('token0() unavailable');
+        orient = ('0x' + t0.slice(-40)).toLowerCase() === sp.base.toLowerCase();
+      }
+      return orient;
+    }
+    async function pub(hex, ts, how, t) {
+      const s = Number(BigInt('0x' + hex));
+      let px = null;
+      if (s > 0 && s < 2 ** 160) {
+        const b0 = await side();
+        const d0 = b0 ? sp.dec_base : sp.dec_quote, d1 = b0 ? sp.dec_quote : sp.dec_base;
+        const ratio = (s / 2 ** 96) ** 2 * 10 ** (d0 - d1);
+        if (ratio > 0) {
+          px = b0 ? ratio : 1 / ratio;
+          if (!(px >= 10 && px <= 1e6)) px = null;
+        }
+      }
+      if (px == null) { fail(sp.name, `implausible sqrtPriceX96 ${s}`); return; }
+      publish(sp.name, px, ts, null, `${sp.tag} ${how}` + (ts ? '' : ' (no venue ts)'), {}, t);
+    }
+    let q = Promise.resolve();
+    openSock({
+      name: sp.name, url: sp.ws, silent: 120,
+      // an idle pool is silent, not broken: a cheap call keeps traffic flowing
+      ka: [30, JSON.stringify({jsonrpc: '2.0', id: 2, method: 'eth_chainId', params: []})],
+      open: ws => {
+        ws.send(JSON.stringify({jsonrpc: '2.0', id: 1, method: 'eth_subscribe',
+                                params: ['logs', {address: sp.pool, topics: [C.SWAP_V3]}]}));
+        rpc('eth_call', [{to: sp.pool, data: '0x3850c7bd'}, 'latest'])
+          .then(r => (typeof r === 'string' && r.length >= 66)
+                ? pub(r.slice(2, 66), null, 'slot0', now()) : null)
+          .catch(e => fail(sp.name, e));
+      },
+      msg: (raw, t, ws) => {
+        const m = JSON.parse(raw);
+        if (m.id === 1 && m.error) { fail(sp.name, m.error.message || 'subscribe refused'); ws.close(); return; }
+        const res = (m.params || {}).result || {};
+        const data = String(res.data || '').slice(2);
+        if (data.length < 192) return;
+        const hex = data.slice(128, 192), bn = res.blockNumber;   // word 3 = sqrtPriceX96
+        q = q.then(async () => {
+          let ts = blk.get(bn);
+          if (ts == null) {
+            try {
+              const b = await rpc('eth_getBlockByNumber', [bn, false], 6);
+              ts = parseInt((b || {}).timestamp || '0x0', 16) || null;
+            } catch (e) { /* keep the price, lose the stamp */ }
+            if (ts) {
+              blk.set(bn, ts);
+              if (blk.size > 256) blk.delete(blk.keys().next().value);
+            }
+          }
+          await pub(hex, ts, 'push', t);
+        }).catch(e => fail(sp.name, e));
+      },
+    });
+  }
+
+  // ----------------------------------------------------- S&P perps (direct)
+  async function polyPerp() {
+    const N = 'POLY-PERP';
+    let iid = null;
+    while (iid == null) {
+      try {
+        const r = await http(C.PPERP_BASE + '/v1/info/instruments', {}, 12);
+        for (const i of r.json()) {
+          const sym = String(i.symbol || '').toUpperCase();
+          const dsp = String(i.display_symbol || '').toUpperCase();
+          if (sym === C.PPERP_SYMBOL.toUpperCase() || dsp.startsWith('USA500')) {
+            iid = i.instrument_id; break;
+          }
+        }
+      } catch (e) { fail(N, e); }
+      if (iid == null) await sleep(10000);
+    }
+    const snap = async () => {
+      try {
+        const r = await http(`${C.PPERP_BASE}/v1/info/tickers?instrument_id=${iid}`, {}, 12);
+        const t = (r.json() || [{}])[0] || {};
+        const mark = num(t.mark_price), mid = num(t.mid_price);
+        const px = mid || mark || num(t.last_price);
+        if (px != null)
+          publish(N, px, epochOf(t.timestamp), r.lat,
+                  `rest mark ${pyf(mark)} idx ${pyf(num(t.index_price))}`,
+                  {index_price: num(t.index_price), mark_price: mark,
+                   open_interest: num(t.open_interest), funding_rate: num(t.funding_rate)}, r.t);
+      } catch (e) { fail(N, e); }
+    };
+    snap();
+    setInterval(snap, 20000);
+    openSock({
+      name: N, url: C.PPERP_WS, silent: 600,
+      open: ws => ws.send(JSON.stringify({id: 1, req: 'sub', chs: [`bbo::${iid}`, `trades::${iid}`]})),
+      msg: (raw, tr) => {
+        let j;
+        try { j = JSON.parse(raw); } catch (e) { return; }
+        const ch = String(j.ch || ''), ts = j.ts, ets = j.ets;
+        const xchg = (ts && ets) ? `${((ts - ets) / 1000).toFixed(3)}s` : 'unknown';
+        if (ch.startsWith('bbo::')) {
+          const d = j.data || {}, bp = num(d.bp), ap = num(d.ap);
+          if (bp && ap)
+            publish(N, (bp + ap) / 2, epochOf(ets) || epochOf(ts), null,
+                    `bbo ${bp}/${ap} xchg ${xchg}`,
+                    {bid: bp, ask: ap, spread: ap - bp, sequence: j.sq,
+                     xchg_delay_ms: (ts && ets) ? ts - ets : null}, tr);
+        } else if (ch.startsWith('trades::')) {
+          for (const x of j.data || []) {
+            const p = num(x.price);
+            if (p != null)
+              publish(N, p, epochOf(x.timestamp), null, `trade ${p} xchg ${xchg}`,
+                      {last_trade: p, sequence: j.sq}, tr);
+          }
+        }
+      },
+    });
+  }
+
+  function tradeXyz() {
+    const N = 'TRADEXYZ';
+    const snap = async () => {
+      try {
+        const r = await postJSON(C.HL_INFO, {type: 'metaAndAssetCtxs', dex: C.TRADEXYZ_DEX}, 12);
+        const [meta, ctxs] = r.json();
+        const names = (meta.universe || []).map(u => u.name);
+        const i = names.indexOf(C.TRADEXYZ_COIN);
+        if (i < 0) { fail(N, `${C.TRADEXYZ_COIN} not on dex ${C.TRADEXYZ_DEX}`); return; }
+        const ctx = ctxs[i] || {};
+        const px = num(ctx.midPx) || num(ctx.markPx) || num(ctx.oraclePx);
+        if (px == null) return;
+        const orc = num(ctx.oraclePx);
+        publish(N, px, null, r.lat, `rest mid ${fmt2(px)}` + (orc ? ` oracle ${fmt2(orc)}` : ''),
+                {mark: num(ctx.markPx), oracle: orc, prev_day: num(ctx.prevDayPx),
+                 funding: num(ctx.funding), open_interest: num(ctx.openInterest),
+                 day_volume: num(ctx.dayNtlVlm)}, r.t);
+      } catch (e) { fail(N, e); }
+    };
+    snap();
+    setInterval(snap, 20000);
+    openSock({
+      name: N, url: C.HL_WS, silent: 600,
+      ka: [50, JSON.stringify({method: 'ping'})],
+      open: ws => {
+        for (const kind of ['bbo', 'trades'])
+          ws.send(JSON.stringify({method: 'subscribe', subscription: {type: kind, coin: C.TRADEXYZ_COIN}}));
+      },
+      msg: (raw, t) => {
+        let j;
+        try { j = JSON.parse(raw); } catch (e) { return; }
+        const ch = j.channel;
+        if (ch === 'error') { fail(N, j.data); return; }
+        const d = j.data || {};
+        if (ch === 'bbo') {
+          const lv = d.bbo || [];
+          if (lv.length < 2) return;
+          const bp = num((lv[0] || {}).px), ap = num((lv[1] || {}).px);
+          if (bp && ap)
+            publish(N, (bp + ap) / 2, epochOf(d.time), null, `bbo ${bp}/${ap}`,
+                    {bid: bp, ask: ap, spread: ap - bp}, t);
+        } else if (ch === 'trades') {
+          for (const x of Array.isArray(d) ? d : [d]) {
+            const p = num(x.px);
+            if (p != null)
+              publish(N, p, epochOf(x.time), null, `trade ${p}`,
+                      {last_trade: p, side: x.side, size: num(x.sz)}, t);
+          }
+        }
+      },
+    });
+  }
+
+  // ------------------------------------------------------------- broker CFDs
+  function capital() {
+    const N = 'CAP-US500';
+    openSock({
+      name: N, url: C.CAP_WS, silent: 120, ka: [30, '{"event":"pusher:ping","data":{}}'],
+      open: ws => ws.send(JSON.stringify({event: 'pusher:subscribe', data: {channel: C.CAP_CHANNEL}})),
+      msg: (raw, t, ws) => {
+        const j = JSON.parse(raw), ev = j.event;
+        if (ev === 'pusher:ping') { ws.send('{"event":"pusher:pong","data":{}}'); return; }
+        if (ev === 'pusher:error') { fail(N, JSON.stringify(j.data)); return; }
+        if (ev !== 'bbo') return;
+        const d = typeof j.data === 'string' ? JSON.parse(j.data) : (j.data || {});
+        const bp = num(d.bid), ap = num(d.ask);
+        if (bp && ap)
+          publish(N, (bp + ap) / 2, epochOf(d.ts), null, `bbo ${bp}/${ap}`,
+                  {bid: bp, ask: ap, spread: ap - bp, bid_size: num(d.bidV), ask_size: num(d.askV)}, t);
+      },
+    });
+  }
+
+  function eightcap() {
+    const N = 'EC-SPX500';
+    if (!C.EC_WS) { fail(N, 'no socket URL embedded at build time'); return; }
+    let off = null;            // MT server clock - UTC, whole hours
+    openSock({
+      name: N, url: C.EC_WS,
+      open: ws => ws.send(JSON.stringify({symbols: [C.EC_SYMBOL]})),
+      msg: (raw, t) => {
+        const d = JSON.parse(raw);
+        if (d.symbol !== C.EC_SYMBOL) return;
+        const bp = num(d.bid), ap = num(d.ask);
+        let ts = epochOf(d.timestamp_ms);
+        if (ts != null) {
+          if (off == null || Math.abs(ts - off - t) > 1800) off = Math.round((ts - t) / 3600) * 3600;
+          ts -= off;
+        }
+        if (bp && ap)
+          publish(N, (bp + ap) / 2, ts, null,
+                  `bbo ${bp}/${ap}` + (off ? ` srv${off >= 0 ? '+' : ''}${(off / 3600).toFixed(0)}h` : ''),
+                  {bid: bp, ask: ap, spread: ap - bp}, t);
+      },
+    });
+  }
+
+  function b2prime() {
+    const N = 'B2-SPXUSD', RS = '\x1e';
+    let subbed = false;
+    openSock({
+      name: N, url: C.B2_WS, silent: 120, ka: [15, '{"type":6}' + RS],
+      open: ws => { subbed = false; ws.send(JSON.stringify({protocol: 'json', version: 1}) + RS); },
+      msg: (raw, t, ws) => {
+        if (!subbed) {                             // first frame is the '{}' handshake ack
+          subbed = true;
+          ws.send(JSON.stringify({type: 4, invocationId: '1', target: 'Tob',
+                                  arguments: [[C.B2_MARKET]]}) + RS);
+          return;
+        }
+        for (const part of String(raw).split(RS)) {
+          if (!part) continue;
+          const j = JSON.parse(part);
+          if (j.type === 7 || (j.type === 3 && j.error)) {
+            fail(N, `b2prime: ${j.error || 'closed'}`); ws.close(); return;
+          }
+          if (j.type !== 2) continue;
+          for (const mk of (j.item || {}).markets || []) {
+            if (mk.marketId !== C.B2_MARKET) continue;
+            const bp = num(mk.bid), ap = num(mk.ask);
+            if (bp && ap)
+              publish(N, (bp + ap) / 2, null, null, `bbo ${bp}/${ap} (no venue ts)`,
+                      {bid: bp, ask: ap, spread: ap - bp}, t);
+          }
+        }
+      },
+    });
+  }
+
+  function tradeNation() {
+    const N = 'TN-US500';
+    openSock({
+      name: N, url: C.TN_WS, silent: 120, ka: [20, '2'],      // Engine.IO v3: client pings
+      msg: (raw, t, ws) => {
+        raw = String(raw);
+        if (raw.startsWith('40')) { ws.send(`42["subscribe",${C.TN_QUOTE}]`); return; }
+        if (!raw.startsWith('42')) return;
+        const [ev, data] = JSON.parse(raw.slice(2));
+        if (ev !== 'onFeedIn' || typeof data !== 'string') return;
+        const f = data.split(',');
+        if (f.length < 7 || f[0] !== String(C.TN_QUOTE)) return;
+        const sell = num(f[1]), buy = num(f[2]), chg = num(f[3]);
+        if (!(sell && buy)) return;
+        const mid = num(f[6]) || (sell + buy) / 2;
+        publish(N, mid, null, null, `bbo ${sell}/${buy} (no venue ts)`,
+                {bid: sell, ask: buy, spread: buy - sell, day_high: num(f[4]), day_low: num(f[5]),
+                 prev_close: chg != null ? mid - chg : null}, t);
+      },
+    });
+  }
+
+  // ------------------------------------------------------- anchors + levels
+  const ANCHOR_CLASS = {};
+  for (const [n, k] of Object.entries(C.ANCHORED)) (ANCHOR_CLASS[k] = ANCHOR_CLASS[k] || []).push(n);
+  const ANCHOR = {}, ANCHOR_HOW = {}, ANCHOR_SEEN = {};
+  for (const k in ANCHOR_CLASS) ANCHOR[k] = null;
+
+  function learnAnchors() {
+    const tape = src(TAPE), es = tape.price;
+    if (!es) return;
+    const ets = tape.extra.mkt_ts || tape.recv_ts;
+    for (const [k, names] of Object.entries(ANCHOR_CLASS)) {
+      let pxs = names.map(n => pxAt(n, ets)).filter(p => p);
+      let how = 'aligned';
+      if (!pxs.length) {
+        if (ANCHOR_HOW[k] === 'aligned') continue;   // keep a good anchor rather than regress
+        how = 'naive';                               // startup, until history covers the tape
+        pxs = names.map(n => src(n).price).filter(p => p);
+      }
+      if (!pxs.length) continue;
+      const stamp = `${ets}|${es}|${how}|${pxs.length}`;
+      if (ANCHOR_SEEN[k] === stamp) continue;        // once per tape print
+      ANCHOR_SEEN[k] = stamp;
+      const m = es / median(pxs);
+      ANCHOR[k] = (ANCHOR[k] == null || ANCHOR_HOW[k] !== how) ? m
+                : (1 - C.ANCHOR_ALPHA) * ANCHOR[k] + C.ANCHOR_ALPHA * m;
+      ANCHOR_HOW[k] = how;
+    }
+  }
+
+  function consensus(levels) {
+    const t = now(), live = {};
+    for (const [name, row] of Object.entries(levels)) {
+      const st = src(name);
+      if (row.es == null || st.price == null || st.recv_ts == null) continue;
+      if (t - st.recv_ts > C.CONSENSUS_FRESH_S) continue;
+      if (st.exch_ts != null && t - st.exch_ts > C.TAPE_FRESH_S) continue;
+      live[name] = row.es;
+    }
+    const vals = Object.values(live);
+    if (!vals.length) return {px: null, n: 0, trimmed: {}, members: []};
+    const med = median(vals), trimmed = {};
+    for (const [n, v] of Object.entries(live)) if (Math.abs(v - med) > C.CONSENSUS_MAX_DEV) trimmed[n] = v - med;
+    const keep = Object.entries(live).filter(([n]) => !(n in trimmed)).map(([, v]) => v);
+    return {px: median(keep), n: keep.length, lo: Math.min(...keep), hi: Math.max(...keep),
+            members: Object.keys(live).filter(n => !(n in trimmed)).sort(), trimmed};
+  }
+
+  function levelView() {
+    learnAnchors();
+    const t = now(), rows = {};
+    for (const name of C.LEVEL) {
+      const st = src(name);
+      let es = st.price;
+      if (name in C.ANCHORED) {
+        const a = ANCHOR[C.ANCHORED[name]];
+        es = (st.price != null && a != null) ? st.price * a : null;
+      }
+      rows[name] = {es, age: st.exch_ts ? t - st.exch_ts : null, lat: st.lat_ms, note: st.note,
+                    xfer: xferS(name), ok: st.ok, err: st.err, dev: null};
+    }
+    const cons = consensus(rows);
+    let refName = null, refPx = null;
+    // futures_tracker.ranked_ref: first live venue in REF_RANK is the reference
+    for (const name of C.REF_RANK) {
+      const r = rows[name], st = src(name);
+      if (!r || r.es == null || st.recv_ts == null || t - st.recv_ts > C.CONSENSUS_FRESH_S) continue;
+      if (r.age != null && r.age > C.TAPE_FRESH_S) continue;
+      refName = name; refPx = r.es;
+      break;
+    }
+    if (refName == null) {
+      const fresh = C.LEVEL.filter(n => rows[n].es != null && rows[n].age != null && rows[n].age <= C.TAPE_FRESH_S);
+      const pool = fresh.filter(n => !(n in cons.trimmed));
+      const cand = pool.length ? pool : fresh.length ? fresh : C.LEVEL;
+      let best = 1e18;
+      for (const name of cand) {
+        const r = rows[name];
+        if (r.es == null) continue;
+        const a = r.age != null ? r.age : 1e18;
+        if (a < best) { refName = name; refPx = r.es; best = a; }
+      }
+    }
+    for (const name of C.LEVEL) {
+      const r = rows[name];
+      r.dev = (r.es != null && refPx != null) ? r.es - refPx : null;
+    }
+    return [rows, refName, refPx, cons];
+  }
+
+  function updPerMin(name) {
+    const ticks = src(name).ticks, cut = now() - 60;
+    let n = 0;
+    for (let i = ticks.length - 1; i >= 0 && ticks[i][0] >= cut; i--) n++;
+    return n;
+  }
+
+  // ------------------------------------------- dashboard.payload(), ported
+  const CONS = [], MET = {}, PREV = {};
+  function before(st, dt) {
+    const s = st.samples;
+    if (!s.length) return null;
+    const i = lastAtOrBefore(s, now() - dt);
+    return i >= 0 ? s[i][1] : null;
+  }
+  const scale = (es, q) => (es != null && q) ? es / q : null;
+  function chg(st, es, dt) {
+    const q = st.price, p0 = before(st, dt), k = scale(es, q);
+    return (p0 == null || k == null) ? null : r2((q - p0) * k);
+  }
+  function prevClose(name, st) {
+    for (const k of ['prev_day', 'prev_close', 'prev_close_price', 'prevDayPx']) {
+      const v = st.extra[k];
+      if (v) { PREV[name] = v; return v; }
+    }
+    return PREV[name] ?? null;
+  }
+  function day(name, st, es) {
+    const q = st.price, p = prevClose(name, st), k = scale(es, q);
+    return (p == null || k == null) ? null : r2((q - p) * k);
+  }
+  function consAt(t) {
+    if (!CONS.length) return null;
+    const i = lastAtOrBefore(CONS, t);
+    return i >= 0 ? CONS[i][1] : CONS[0][1];
+  }
+  function metrics(st, es, t) {
+    const k = scale(es, st.price), s = st.samples;
+    if (k == null || s.length < 3) return null;
+    const cut = t - C.MET_WIN;
+    let i = s.length - 1;
+    while (i > 0 && s[i - 1][0] >= cut) i--;
+    const seg = s.slice(i);
+    if (seg.length < 3) return null;
+    let grid = [], lastS = null;
+    for (const [ts, p] of seg) {
+      const si = Math.trunc(ts);
+      if (si !== lastS) { grid.push([si, p]); lastS = si; } else grid[grid.length - 1] = [si, p];
+    }
+    if (grid.length < 3) return null;
+    if (grid.length > 600) {
+      const stride = grid.length / 600, g = [];
+      for (let j = 0; j < 600; j++) g.push(grid[Math.floor(j * stride)]);
+      g.push(grid[grid.length - 1]);
+      grid = g;
+    }
+    const steps = [];
+    let sumSq = 0, nTrk = 0, prev = grid[0][1] * k;
+    for (const [ts, p] of grid) {
+      const v = p * k;
+      if (Math.abs(v - prev) > 1e-9) { steps.push(Math.abs(v - prev)); prev = v; }
+      const c = consAt(ts);
+      if (c != null) { sumSq += (v - c) ** 2; nTrk++; }
+    }
+    const span = grid[grid.length - 1][0] - grid[0][0];
+    if (span <= 0) return null;
+    return [nTrk ? r2(Math.sqrt(sumSq / nTrk)) : null,
+            Math.round(steps.reduce((a, b) => a + b, 0) * 60 / span * 10) / 10,
+            steps.length ? r2(Math.max(...steps)) : 0,
+            steps.length ? r2(median(steps)) : 0];
+  }
+  function metricsCached(name, st, es, t) {
+    const hit = MET[name];
+    if (hit && t - hit[0] < C.MET_EVERY) return hit[1];
+    const v = metrics(st, es, t);
+    if (v == null) return hit ? hit[1] : null;
+    MET[name] = [t, v];
+    return v;
+  }
+
+  function payload() {
+    const [levels, refName, refPx, cons] = levelView();
+    const t = now();
+    if (cons.px != null) {
+      CONS.push([t, cons.px]);
+      while (CONS.length > 8 && t - CONS[0][0] > C.MET_WIN + 60) CONS.shift();
+    }
+    const rows = [];
+    for (const name of C.LEVEL) {
+      const r = levels[name], st = src(name), age = r.age;
+      const rage = st.recv_ts ? t - st.recv_ts : null;
+      const flag = (age != null && age > C.TAPE_FRESH_S) ? 'S' : (name in cons.trimmed ? 'O' : '');
+      const first = st.samples.length ? st.samples[0][1] : null;
+      const k = scale(r.es, st.price);
+      const m = metricsCached(name, st, r.es, t) || [null, null, null, null];
+      let note = r.note;
+      if (st.err && st.price == null && st.last_err) note = `err: ${st.last_err}`;
+      rows.push([
+        name, r.es, r.dev, age, rage, r.lat, updPerMin(name), r.ok, r.err, flag, st.price,
+        chg(st, r.es, 60), chg(st, r.es, 300),
+        (first == null || k == null) ? null : r2((st.price - first) * k),
+        day(name, st, r.es), (note || '').slice(0, 64), m[0], m[1], m[2], m[3], r.xfer,
+        st.ticks.length ? Math.round(st.ticks[st.ticks.length - 1][0] * 1e4) / 1e4 : null,
+        st.chg_xts,
+      ]);
+    }
+    return {t, ref: refName, es: refPx, cons: cons.px, n: cons.n, ytdbase: C.YTD_BASE ?? null,
+            fields: C.FIELDS, rows};
+  }
+
+  // ------------------------------------------------------------ push rate
+  // 'display' = push on every display frame that has new data (so the page
+  // paints at up to the monitor's refresh), else a fixed number per second.
+  // Pushes ride requestAnimationFrame either way, so each one lands right
+  // before the page's own frame callback and is painted in the same frame:
+  // this loop is registered when the engine script runs, ahead of the page
+  // script's, and rAF runs callbacks in registration order.
+  const RATES = ['display', 60, 30, 20, 10, 5, 2, 1];
+  const RATE_KEY = 'es-static-rate';
+  const IDLE_MS = 250;           // display mode still pushes this often, so ages tick
+  const clients = new Set();
+  let rate = C.PUSH_HZ, lastPush = 0;
+  try {
+    const q = new URLSearchParams(location.search).get('hz');
+    const saved = q != null ? q : localStorage.getItem(RATE_KEY);
+    if (saved != null) rate = saved === 'display' ? 'display' : (+saved || rate);
+  } catch (e) { /* storage blocked: keep the build default */ }
+
+  function push() {
+    lastPush = performance.now();
+    CHANGED = false;
+    let msg;
+    try { msg = JSON.stringify(payload()); } catch (e) { console.error('payload', e); return; }
+    for (const c of clients) if (c.readyState === 1 && c.onmessage) c.onmessage({data: msg});
+  }
+  function tick(ts) {
+    requestAnimationFrame(tick);
+    if (!clients.size) return;
+    const since = ts - lastPush;
+    if (rate === 'display' ? (CHANGED || since >= IDLE_MS)
+                           : since >= 1000 / rate - 4) push();   // 4 ms: frame-boundary slack
+  }
+  requestAnimationFrame(tick);
+  // rAF stops in a hidden tab; keep the consensus history (trk) filling anyway
+  setInterval(() => { if (clients.size && performance.now() - lastPush > 1000) push(); }, 1000);
+
+  function setRate(r) {
+    rate = r === 'display' ? 'display' : (+r || C.PUSH_HZ);
+    try { localStorage.setItem(RATE_KEY, String(rate)); } catch (e) {}
+    return rate;
+  }
+
+  // ------------------------------------------------------------------ start
+  let started = false;
+  function start() {
+    if (started) return;
+    started = true;
+    const on = n => C.ENABLE[n] !== false;
+    if (on('spy')) {
+      const byUrl = {};
+      for (const sp of C.WS_SPY) (byUrl[sp.url] = byUrl[sp.url] || []).push(sp);
+      Object.values(byUrl).forEach(spySocket);
+      spyRest();
+      dexFeed();
+      C.POOLS.forEach(poolFeed);
+    }
+    if (on('iopen')) impliedOpen();
+    if (on('pperp')) polyPerp();
+    if (on('txyz')) tradeXyz();
+    if (on('brokers')) { capital(); eightcap(); b2prime(); tradeNation(); }
+  }
+
+  return {
+    S, ANCHOR, ANCHOR_HOW, SOCKS, payload, start, RATES, setRate,
+    get rate() { return rate; },
+    nextRate() { return setRate(RATES[(RATES.indexOf(rate) + 1) % RATES.length]); },
+    attach(c) { clients.add(c); start(); },
+    detach(c) { clients.delete(c); },
+    // console helper: ENGINE.status() -> one row per venue, errors first
+    status() {
+      const t = now();
+      return C.LEVEL.map(n => {
+        const st = src(n);
+        return {venue: n, price: st.price, ok: st.ok, err: st.err,
+                rage: st.recv_ts ? +(t - st.recv_ts).toFixed(1) : null, last_err: st.last_err};
+      });
+    },
+  };
+})();
+
+// Stands in for the page's `new WebSocket(.../ws)`: same events, fed by ENGINE.
+class EngineSocket {
+  constructor() {
+    this.readyState = 0;
+    this.onopen = this.onmessage = this.onclose = this.onerror = null;
+    setTimeout(() => {
+      this.readyState = 1;
+      ENGINE.attach(this);
+      if (this.onopen) this.onopen();
+    }, 0);
+  }
+  send() { /* the page's perf reports have no server to go to */ }
+  close() {
+    if (this.readyState === 3) return;
+    this.readyState = 3;
+    ENGINE.detach(this);
+    if (this.onclose) this.onclose();
+  }
+}
+
+</script>
+<script>
+const PAD = 12, TILE_H = 132, TILE_MIN_W = 248, FOCUS_H = 360, BUF = 1200, BUF_DT = 0.1;
+const HDR_H = 30, SORT_EVERY = 3;
+const c = document.getElementById('c');
+const ctx = c.getContext('2d', {alpha: false});
+const S = {rows: [], ref: null, es: null, cons: null, n: 0, t: 0, focus: null,
+           hover: null, dirty: true, buf: new Map(), rects: [], hz: 10,
+           order: [], sortT: 0, mode: 'none', sort: 'price', view: 'quotes',
+           packDay: null, ytdbase: null, msgs: 0, bytes: 0, paints: 0, bufT: null,
+           frames: 0, drawMs: 0, perfT: 0,
+           // snapshot age = browser clock - server stamp (same machine, same
+           // clock): at arrival it covers build+json+send+socket+parse; at
+           // paint it adds the wait for the next animation frame and the draw
+           arrN: 0, arrSum: 0, arrMax: 0, pntN: 0, pntSum: 0, pntMax: 0,
+           fresh: false, rep: 0};
+let W = 0, H = 0, DPR = 1;
+
+// Three grouping styles, cycled with `g` (or by clicking the header chip):
+//   quote  - bands of ES-equivalent price, so everything quoting near the same
+//            level sits together no matter which venue it came from. The width
+//            comes from the dispersion of the pack (10th-90th percentile, ~5
+//            sections across it, rounded to 1/2/5 x 10^n) and is widened only
+//            if outliers would push it past MAX_BANDS. Nothing assumes a price
+//            level: 7400 today, 8000 next year, a 300-pt dislocated tape all
+//            get sensible edges from the same rule.
+//   kind   - what the venue actually is (perps, spot tokens, pools, ...).
+//   none   - no headings and no bands: one dense ladder, highest ES first, so
+//            the whole book fits on one screen.
+// Either way the order is recomputed on a timer (SORT_EVERY s), not per push, so
+// tiles do not jump under the cursor. Inside a band rows run up the price
+// ladder; inside a kind group the widest divergence comes first. `s` overrides
+// that within-group order to accuracy (trk, best first), volatility (vol,
+// busiest first), speed (age, freshest venue stamp first) or alphabetical (name,
+// so tiles stop moving at all), applied on top of whichever grouping is active.
+const GROUPS = [
+  ['CME tape', ['TV']],
+  ['TradingView live', ['TV-US500F', 'TV-US500', 'TV-SPY']],
+  ['broker CFDs (direct)', ['CAP-US500', 'EC-SPX500', 'PX-US500', 'B2-SPXUSD',
+                            'TN-US500']],
+  ['implied / events', ['IMPLIEDOPEN', 'KALSHI']],
+  ['S&P 500 perps', ['TRADEXYZ', 'POLY-PERP', 'BG-SP500', 'MX-500', 'MX-500C',
+                     'MX-500D1', 'HTX-500', 'OKX-500', 'GATE']],
+  ['SPY perps', ['BITGET', 'MEXC', 'HTX', 'DERIBIT', 'GT-SPY', 'OKX-SWAP',
+                 'PHEMEX', 'ARCUS']],
+  ['SPY spot tokens', ['OKX-XSPY', 'OKX-XSPC', 'BG-RSPY', 'BN-SPYB', 'SPYB-SOL',
+                       'SPYx-SOL', 'SPYON-SOL']],
+  ['DEX aggregates', ['RH-SPY', 'ETH-SPYON', 'BSC-SPYON', 'BSC-SPYB', 'SPYx-DEX',
+                      'SPYB-DEX']],
+  ['on-chain pools', ['RH-POOL', 'BSC-POOL']],
+];
+const GKEY = {};
+GROUPS.forEach(g => g[1].forEach(n => { GKEY[n] = g[0]; }));
+const MAX_BANDS = 8, BANDS_WANT = 5;
+const MODE_LABEL = {quote: 'quote bands', kind: 'venue kind', none: 'no grouping'};
+const MODES = ['quote', 'kind', 'none'];
+const nextMode = () => MODES[(MODES.indexOf(S.mode) + 1) % MODES.length];
+const SORTS = ['price', 'accuracy', 'volatility', 'speed', 'name'];
+const SORT_LABEL = {price: 'price order', accuracy: 'accuracy · trk',
+                    volatility: 'volatility · vol', speed: 'speed · age',
+                    name: 'alphabetical'};
+const nextSort = () => SORTS[(SORTS.indexOf(S.sort) + 1) % SORTS.length];
+const VIEWS = ['quotes', 'day', 'ytd'];
+const VIEW_LABEL = {quotes: 'quotes', day: 'day %', ytd: 'ytd %'};
+const nextView = () => VIEWS[(VIEWS.indexOf(S.view) + 1) % VIEWS.length];
+const pctTxt = v => v == null ? '—' : (v > 0 ? '+' : '') + v.toFixed(2) + '%';
+const nul = (v, d) => v == null ? d : v;
+// best tracking first, rows with no window yet last
+const accCmp = (a, z) => nul(a.trk, 1e9) - nul(z.trk, 1e9) || a.name.localeCompare(z.name);
+// busiest first, silent rows last
+const volCmp = (a, z) => nul(z.vol, -1) - nul(a.vol, -1) || a.name.localeCompare(z.name);
+// freshest first: venue stamp where there is one, otherwise time since we last
+// heard from it, so timestamp-less sources are ranked instead of clumped last
+const speedOf = r => r.age != null ? r.age : r.rage != null ? r.rage : 1e9;
+const ageCmp = (a, z) => speedOf(a) - speedOf(z) || a.name.localeCompare(z.name);
+// fixed name order: tiles stop moving entirely as prices drift
+const nameCmp = (a, z) => a.name.localeCompare(z.name);
+
+// 1, 2 or 5 x 10^n rounded up: gives readable edges at any price scale
+function niceStep(x) {
+  if (!(x > 0) || !isFinite(x)) return 1;
+  const e = Math.pow(10, Math.floor(Math.log10(x))), f = x / e;
+  return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10) * e;
+}
+
+const fmt = (v, d = 2) => v == null ? '—'
+  : v.toLocaleString('en-US', {minimumFractionDigits: d, maximumFractionDigits: d});
+const sgn = (v, d = 2) => v == null ? '—' : (v > 0 ? '+' : '') + fmt(v, d);
+const qfmt = q => q == null ? '—' : fmt(q, Math.abs(q) >= 1000 ? 2 : Math.abs(q) >= 10 ? 3 : 5);
+const clr = v => v == null ? '#6b7889' : v > 0 ? '#31c48d' : v < 0 ? '#f26d6d' : '#8fa3ba';
+// accuracy colour: green sits inside the pack, amber is wide, red is an outlier
+const trkCol = v => v == null ? '#4a5563'
+  : v < 0.6 ? '#31c48d' : v < 2 ? '#e0a23a' : '#f26d6d';
+// spike colour: red only when the biggest jump dwarfs the typical one
+const spkCol = (v, m) => v == null ? '#4a5563'
+  : (v >= 1.5 && v >= 4 * (m || 0)) ? '#f26d6d' : v >= 0.5 ? '#e0a23a' : '#5f6c7d';
+const setT = (id, v) => { const e = document.getElementById(id); if (e.textContent !== v) e.textContent = v; };
+// venue-stamp age, ramping ms -> s -> h so a 400 ms tick and a dead weekend
+// feed both read at a glance (hours, not minutes: past an hour the number only
+// has to say "dead"). '~' means the venue sends no stamp, so this is instead
+// the time since we last received anything from it.
+const ageTxt = r => {
+  const t = r.age != null ? r.age : r.rage;
+  if (t == null) return '—';
+  const pre = r.age != null ? '' : '~';
+  if (t < 1) return pre + Math.round(t * 1000) + 'ms';
+  if (t < 10) return pre + t.toFixed(1) + 's';
+  if (t < 3600) return pre + Math.round(t) + 's';
+  return pre + (t / 3600).toFixed(1) + 'h';
+};
+// latency: REST rows report the HTTP fetch, push rows the measured stamp ->
+// receipt gap; 'push' survives only for feeds that send no venue stamp at all
+const latTxt = r => r.lat != null ? Math.round(r.lat) + 'ms'
+  : r.xfer != null ? Math.round(r.xfer * 1000) + 'ms' : 'push';
+// view-mode values. day % from the venue's own previous close; venues that do
+// not publish one fall back to the pack median and get a '~'. ytd % is each
+// venue's own price against the year-start ES level, so venue error still shows.
+function dayPct(r) {
+  if (r.es == null || r.chg_day == null) return null;
+  const prev = r.es - r.chg_day;
+  return prev ? (r.chg_day / prev) * 100 : null;
+}
+function ytdPct(r) {
+  return (r.es != null && S.ytdbase) ? (r.es / S.ytdbase - 1) * 100 : null;
+}
+function viewPct(r) {
+  const own = S.view === 'day' ? dayPct(r) : ytdPct(r);
+  if (own != null) return {v: own, est: false};
+  return {v: S.view === 'day' ? S.packDay : null, est: true};
+}
+function setView(m) {
+  if (m === S.view) return;
+  S.view = m;
+  setT('vm', VIEW_LABEL[m]);
+  S.dirty = true;
+}
+
+function rr(x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+function spark(name, box, color) {
+  const b = S.buf.get(name);
+  if (!b || b.length < 2) return;
+  let lo = Infinity, hi = -Infinity;
+  for (let i = 0; i < b.length; i++) { if (b[i] < lo) lo = b[i]; if (b[i] > hi) hi = b[i]; }
+  if (hi - lo < 1e-9) { hi += .5; lo -= .5; }
+  const pad = (hi - lo) * .12; lo -= pad; hi += pad;
+  ctx.beginPath();
+  for (let i = 0; i < b.length; i++) {
+    const x = box.x + box.w * i / (b.length - 1);
+    const y = box.y + box.h - box.h * (b[i] - lo) / (hi - lo);
+    i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+  }
+  ctx.strokeStyle = color; ctx.lineWidth = 1.4; ctx.lineJoin = 'round';
+  ctx.stroke();
+}
+
+function drawTile(r, rc) {
+  const stale = (r.age != null && r.age > 30)
+    || (r.age == null && r.rage != null && r.rage > 60);
+  const isRef = r.name === S.ref;
+  const hov = S.hover === r.name;
+  rr(rc.x, rc.y, rc.w, rc.h, 10);
+  ctx.fillStyle = isRef ? '#16202e' : hov ? '#171d28' : '#11151d';
+  ctx.fill();
+  ctx.strokeStyle = isRef ? '#3f7bbd' : '#1e2632';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+
+  ctx.textBaseline = 'top'; ctx.textAlign = 'left';
+  ctx.font = '600 10.5px ui-sans-serif,system-ui';
+  ctx.fillStyle = stale ? '#77828f' : '#9fb0c6';
+  ctx.fillText(r.name, rc.x + 11, rc.y + 9);
+
+  ctx.textAlign = 'right';
+  ctx.font = '10px ui-monospace,Menlo,Consolas,monospace';
+  ctx.fillStyle = stale ? '#e0a23a' : '#5f6c7d';
+  ctx.fillText((stale ? 'S ' : '') + ageTxt(r), rc.x + rc.w - 11, rc.y + 9);
+
+  ctx.textBaseline = 'alphabetic'; ctx.textAlign = 'left';
+  ctx.font = '600 20px ui-monospace,Menlo,Consolas,monospace';
+  const vp = S.view === 'quotes' ? null : viewPct(r);
+  ctx.fillStyle = S.view === 'quotes'
+    ? (r.es == null ? '#4a5563' : stale ? '#c9d3e0' : '#eaf2ff')
+    : (vp && vp.v != null ? clr(vp.v) : '#4a5563');
+  ctx.fillText(S.view === 'quotes' ? fmt(r.es)
+    : (vp && vp.v != null ? (vp.est ? '~' : '') + pctTxt(vp.v) : '—'),
+    rc.x + 11, rc.y + 46);
+
+  ctx.textAlign = 'right';
+  ctx.font = '600 13px ui-monospace,Menlo,Consolas,monospace';
+  ctx.fillStyle = clr(r.dev);
+  ctx.fillText(sgn(r.dev), rc.x + rc.w - 11, rc.y + 46);
+  if (r.flag === 'O') {
+    ctx.fillStyle = '#e0a23a';
+    ctx.font = '9px ui-sans-serif,system-ui';
+    ctx.fillText('off consensus', rc.x + rc.w - 11, rc.y + 34);
+  }
+
+  spark(r.name, {x: rc.x + 11, y: rc.y + 58, w: rc.w - 22, h: 30},
+        stale ? '#57636f' : clr(r.dev) === '#6b7889' ? '#4da3ff' : clr(r.dev));
+
+  // window statistics: trk = distance from consensus (accuracy), vol = points
+  // travelled per minute, spk = biggest single jump over the same window
+  mlabel('trk', r.trk == null ? '—' : fmt(r.trk), rc.x + 11, rc.y + 104,
+         'left', trkCol(r.trk));
+  mlabel('vol', r.vol == null ? '—' : fmt(r.vol, 1), rc.x + rc.w * 0.5, rc.y + 104,
+         'left', '#93a6bd');
+  mlabel('spk', r.spk == null ? '—' : fmt(r.spk), rc.x + rc.w - 11, rc.y + 104,
+         'right', spkCol(r.spk, r.med));
+
+  ctx.textBaseline = 'alphabetic'; ctx.textAlign = 'left';
+  ctx.font = '9.5px ui-monospace,Menlo,Consolas,monospace';
+  ctx.fillStyle = '#64717f';
+  ctx.fillText(qfmt(r.quote), rc.x + 11, rc.y + rc.h - 9);
+  ctx.textAlign = 'right';
+  ctx.fillText((r.upd == null ? '—' : r.upd.toFixed(0)) + '/m · ' + latTxt(r),
+               rc.x + rc.w - 11, rc.y + rc.h - 9);
+}
+
+function mlabel(label, val, x, y, align, color) {
+  ctx.textAlign = align; ctx.textBaseline = 'alphabetic';
+  ctx.font = '10px ui-monospace,Menlo,Consolas,monospace';
+  ctx.fillStyle = color || '#c6d4e6';
+  ctx.fillText(val, x, y);
+  const w = ctx.measureText(val).width;
+  ctx.font = '9px ui-sans-serif,system-ui';
+  ctx.fillStyle = '#4a5768';
+  ctx.fillText(label, align === 'right' ? x - w - 5 : x + w + 5, y);
+}
+
+function kv(label, val, x, y, color) {
+  ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+  ctx.font = '9.5px ui-sans-serif,system-ui';
+  ctx.fillStyle = '#5f6c7d';
+  ctx.fillText(label.toUpperCase(), x, y);
+  ctx.font = '600 15px ui-monospace,Menlo,Consolas,monospace';
+  ctx.fillStyle = color || '#dce7f5';
+  ctx.fillText(val, x, y + 13);
+}
+
+function drawFocus() {
+  let r = null;
+  for (const x of S.rows) if (x.name === S.focus) { r = x; break; }
+  if (!r) { S.focus = null; S.dirty = true; return; }
+  const x = PAD, w = W - PAD * 2;
+  rr(x, PAD, w, H - PAD * 2, 10);
+  ctx.fillStyle = '#11151d'; ctx.fill();
+  ctx.strokeStyle = '#1e2632'; ctx.lineWidth = 1; ctx.stroke();
+
+  ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+  ctx.font = '600 12px ui-sans-serif,system-ui';
+  ctx.fillStyle = '#9fb0c6';
+  ctx.fillText(r.name + (r.flag ? '  ·  ' + (r.flag === 'O' ? 'off consensus' : 'stale quote') : ''),
+               x + 18, PAD + 16);
+  ctx.textAlign = 'right';
+  ctx.fillStyle = '#5f6c7d'; ctx.font = '10.5px ui-sans-serif,system-ui';
+  ctx.fillText('click anywhere to close', x + w - 18, PAD + 17);
+
+  ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+  ctx.font = '600 46px ui-monospace,Menlo,Consolas,monospace';
+  ctx.fillStyle = '#eaf2ff';
+  ctx.fillText(fmt(r.es), x + 18, PAD + 100);
+  const wnum = ctx.measureText(fmt(r.es)).width;
+  ctx.font = '600 20px ui-monospace,Menlo,Consolas,monospace';
+  ctx.fillStyle = clr(r.dev);
+  ctx.fillText(sgn(r.dev) + ' pts', x + 30 + wnum, PAD + 100);
+
+  const sb = {x: x + 18, y: PAD + 132, w: w - 36, h: 96};
+  ctx.fillStyle = '#0c1017';
+  rr(sb.x, sb.y, sb.w, sb.h, 6); ctx.fill();
+  spark(r.name, {x: sb.x + 1, y: sb.y + 4, w: sb.w - 2, h: sb.h - 8},
+        r.flag ? '#57636f' : '#4da3ff');
+
+  const st = [
+    ['venue quote', qfmt(r.quote)],
+    ['age', r.age == null ? 'no stamp' : Math.round(r.age) + 's'],
+    ['latency', latTxt(r)],
+    ['chg/min', (r.upd || 0).toFixed(0)],
+    ['1 min', sgn(r.chg60)],
+    ['5 min', sgn(r.chg300)],
+    ['session', sgn(r.chg_sess)],
+    ['day', r.chg_day == null ? 'n/a' : sgn(r.chg_day)],
+    ['msgs', r.ok + ' ok / ' + r.err + ' err'],
+    ['trk', r.trk == null ? '—' : fmt(r.trk) + ' pts'],
+    ['vol', r.vol == null ? '—' : fmt(r.vol, 1) + '/min'],
+    ['spike', r.spk == null ? '—' : fmt(r.spk) + ' pts'],
+    ['med jump', r.med == null ? '—' : fmt(r.med) + ' pts'],
+  ];
+  const per = Math.max(96, Math.min(170, (w - 36) / st.length));
+  st.forEach(([k, v], i) => kv(k, v, x + 18 + i * per, PAD + 246));
+
+  ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+  ctx.font = '10.5px ui-monospace,Menlo,Consolas,monospace';
+  ctx.fillStyle = '#5f6c7d';
+  ctx.fillText(r.note.slice(0, Math.floor(w / 6)), x + 18, H - PAD - 22);
+}
+
+function flows(byName) {
+  const cols = Math.max(2, Math.min(8, Math.floor((W - PAD) / (TILE_MIN_W + PAD))));
+  const tw = (W - PAD * (cols + 1)) / cols;
+  const items = [];
+  let x = PAD, y = PAD, col = 0;
+  for (const it of S.order) {
+    if (it.h != null) {                 // a group heading always starts a line
+      if (col) { y += TILE_H + PAD; x = PAD; col = 0; }
+      items.push({head: it.h, cnt: it.cnt, x, y, w: W - PAD * 2});
+      y += HDR_H;
+    } else {
+      items.push({name: it.name, r: byName.get(it.name),
+                  x, y, w: tw, h: TILE_H});
+      col++;
+      if (col === cols) { y += TILE_H + PAD; x = PAD; col = 0; }
+      else x += tw + PAD;
+    }
+  }
+  const height = (col ? y + TILE_H : y - PAD) + PAD;
+  return {cols, tw, items, height: Math.max(PAD + TILE_H, height)};
+}
+
+function drawGroup(it) {
+  const label = it.head.toUpperCase() + '   ' + it.cnt;
+  ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+  ctx.font = '700 10px ui-sans-serif,system-ui';
+  ctx.fillStyle = '#5f7da3';
+  ctx.fillText(label, it.x + 2, it.y + 20);
+  const w = ctx.measureText(label).width;
+  ctx.strokeStyle = '#1b2230'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(it.x + w + 14, it.y + 16);
+  ctx.lineTo(it.x + it.w - 2, it.y + 16); ctx.stroke();
+}
+
+function draw() {
+  const byName = new Map();
+  for (const r of S.rows) byName.set(r.name, r);
+  const F = flows(byName);
+  const need = S.focus ? FOCUS_H : F.height;
+  if (Math.abs(need - H) > 0.5) {
+    H = need;
+    c.width = Math.floor(W * DPR); c.height = Math.floor(H * DPR);
+    c.style.height = H + 'px';
+  }
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  ctx.fillStyle = '#0a0d12';
+  ctx.fillRect(0, 0, W, H);
+  if (S.focus) { drawFocus(); return; }
+  S.rects = [];
+  for (const it of F.items) {
+    if (it.head != null) { drawGroup(it); continue; }
+    if (!it.r) continue;
+    const rc = {x: it.x, y: it.y, w: it.w, h: it.h, name: it.name};
+    S.rects.push(rc);
+    drawTile(it.r, rc);
+  }
+}
+
+function resize() {
+  const w = document.getElementById('wrap').clientWidth;
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  W = Math.max(320, w);
+  H = -1;                      // force re-size inside draw()
+  S.dirty = true;
+}
+addEventListener('resize', resize);
+
+const hit = e => {
+  const b = c.getBoundingClientRect();
+  const mx = e.clientX - b.left, my = e.clientY - b.top;
+  return S.rects.find(t => mx >= t.x && mx <= t.x + t.w && my >= t.y && my <= t.y + t.h);
+};
+c.addEventListener('mousemove', e => {
+  if (S.focus) return;
+  const t = hit(e), n = t ? t.name : null;
+  if (n !== S.hover) { S.hover = n; S.dirty = true; }
+  c.style.cursor = t ? 'pointer' : 'default';
+});
+c.addEventListener('click', e => {
+  if (S.focus) { S.focus = null; S.dirty = true; return; }
+  const t = hit(e);
+  if (t) { S.focus = t.name; S.dirty = true; }
+});
+const panel = document.getElementById('panel');
+const setInfo = on => panel.classList.toggle('on', on);
+const infoOpen = () => panel.classList.contains('on');
+document.getElementById('inf').addEventListener('click', () => setInfo(!infoOpen()));
+document.getElementById('infx').addEventListener('click', () => setInfo(false));
+panel.addEventListener('click', e => { if (e.target === panel) setInfo(false); });
+addEventListener('keydown', e => {
+  if (e.key === 'Escape') {
+    if (infoOpen()) { setInfo(false); return; }
+    if (S.focus) { S.focus = null; S.dirty = true; }
+    return;
+  }
+  if (e.key === 'i' || e.key === 'I') setInfo(!infoOpen());
+  if (e.key === 'g' || e.key === 'G') setMode(nextMode());
+  if (e.key === 's' || e.key === 'S') setSort(nextSort());
+  if (e.key === 'v' || e.key === 'V') setView(nextView());
+});
+document.getElementById('gmb').addEventListener('click', () => setMode(nextMode()));
+document.getElementById('smb').addEventListener('click', () => setSort(nextSort()));
+document.getElementById('vmb').addEventListener('click', () => setView(nextView()));
+
+function setMode(m) {
+  if (m === S.mode) return;
+  S.mode = m;
+  setT('gm', MODE_LABEL[m]);
+  S.order = []; S.sortT = S.t; S.hover = null; S.dirty = true;
+  regroup();
+}
+
+function regroup() {
+  S.order = S.mode === 'kind' ? byKind()
+    : S.mode === 'none' ? byFlat() : byQuote();
+  if (S.sort !== 'price') S.order = resort(S.order);
+}
+
+// Re-sort the members of every group without disturbing the groups themselves:
+// walk the flat order, collect the run of names after each heading, sort that
+// run. Works the same in all three group modes.
+function resort(order) {
+  const by = new Map(S.rows.map(r => [r.name, r]));
+  const cmp = S.sort === 'accuracy' ? accCmp
+    : S.sort === 'volatility' ? volCmp
+    : S.sort === 'speed' ? ageCmp : nameCmp;
+  const out = [], run = [];
+  const flush = () => {
+    run.sort((a, z) => cmp(by.get(a.name) || {}, by.get(z.name) || {}));
+    for (const it of run) out.push(it);
+    run.length = 0;
+  };
+  for (const it of order) {
+    if (it.h != null) { flush(); out.push(it); }
+    else run.push(it);
+  }
+  flush();
+  return out;
+}
+
+function setSort(m) {
+  if (m === S.sort) return;
+  S.sort = m;
+  setT('sm', SORT_LABEL[m]);
+  S.order = []; S.sortT = S.t; S.dirty = true;
+  regroup();
+}
+
+// No headings at all: one flat ladder, highest ES first, so nothing is spent on
+// group titles and every row is a tile. This is the view that fits the whole
+// book on one page.
+function byFlat() {
+  const lvl = r => r.es == null ? -Infinity : r.es;
+  return S.rows.slice()
+    .sort((a, z) => lvl(z) - lvl(a) || a.name.localeCompare(z.name))
+    .map(r => ({name: r.name}));
+}
+
+function byKind() {
+  const b = new Map();
+  for (const g of GROUPS) b.set(g[0], []);
+  for (const r of S.rows) {
+    const g = GKEY[r.name] || 'other';
+    if (!b.has(g)) b.set(g, []);
+    b.get(g).push(r);
+  }
+  const out = [];
+  for (const [g, list] of b) {
+    if (!list.length) continue;
+    list.sort((a, z) => {
+      const da = a.dev == null ? -1e9 : Math.abs(a.dev);
+      const dz = z.dev == null ? -1e9 : Math.abs(z.dev);
+      return dz - da || a.name.localeCompare(z.name);
+    });
+    out.push({h: g, cnt: list.length});
+    for (const r of list) out.push({name: r.name});
+  }
+  return out;
+}
+
+function byQuote() {
+  const px = [], rest = [], sorted = [];
+  for (const r of S.rows) {
+    if (r.es == null) { rest.push(r); continue; }
+    px.push([r.es, r]); sorted.push(r.es);
+  }
+  const out = [];
+  if (px.length) {
+    sorted.sort((a, z) => a - z);
+    const q = f => sorted[Math.min(sorted.length - 1,
+                                  Math.max(0, Math.round(f * (sorted.length - 1))))];
+    const med = q(.5), core = q(.9) - q(.1);
+    // width follows how tightly the pack agrees, not the price level: a 1-pt
+    // cluster gets sub-point bands, a 40-pt dislocation gets 10s. The quote
+    // fraction fallback covers the one- and two-row cases where core is 0.
+    let step = niceStep(Math.max(core / BANDS_WANT, Math.abs(med) * 2e-5, 1e-9));
+    for (let g = 0; g < 60 && (sorted[sorted.length - 1] - sorted[0]) / step > MAX_BANDS;
+         g++) step = niceStep(step * 2);      // only a far outlier can widen it
+    const dec = Math.max(0, Math.min(4, -Math.floor(Math.log10(step))));
+    const bands = new Map();
+    for (const [p, r] of px) {
+      const k = Math.floor(p / step) * step;
+      if (!bands.has(k)) bands.set(k, []);
+      bands.get(k).push([p, r]);
+    }
+    for (const k of [...bands.keys()].sort((a, z) => a - z)) {
+      const list = bands.get(k);
+      list.sort((a, z) => a[0] - z[0] || a[1].name.localeCompare(z[1].name));
+      out.push({h: fmt(k, dec) + ' – ' + fmt(k + step, dec), cnt: list.length});
+      for (const [, r] of list) out.push({name: r.name});
+    }
+  }
+  if (rest.length) {                    // no price yet: keep them visible, at the end
+    rest.sort((a, z) => a.name.localeCompare(z.name));
+    out.push({h: 'no quote', cnt: rest.length});
+    for (const r of rest) out.push({name: r.name});
+  }
+  return out;
+}
+
+function onMsg(ev) {
+  S.msgs++; S.bytes += ev.data.length;
+  const m = JSON.parse(ev.data);
+  const age = Date.now() / 1000 - m.t;
+  S.arrN++; S.arrSum += age; if (age > S.arrMax) S.arrMax = age;
+  S.fresh = true;
+  S.t = m.t; S.ref = m.ref; S.es = m.es; S.cons = m.cons; S.n = m.n;
+  // Sparklines take one point per BUF_DT of snapshot time, not one per push,
+  // so their window stays BUF * BUF_DT seconds whatever the push rate; a push
+  // inside the current bucket just updates its last point.
+  const nb = !(m.t - S.bufT < BUF_DT);
+  if (nb) S.bufT = m.t;
+  const rows = new Array(m.rows.length);
+  for (let i = 0; i < m.rows.length; i++) {
+    const a = m.rows[i], o = {};
+    for (let j = 0; j < m.fields.length; j++) o[m.fields[j]] = a[j];
+    rows[i] = o;
+    if (o.es != null) {
+      let b = S.buf.get(o.name);
+      if (!b) S.buf.set(o.name, b = []);
+      if (nb || !b.length) { b.push(o.es); if (b.length > BUF) b.shift(); }
+      else b[b.length - 1] = o.es;
+    }
+  }
+  S.rows = rows;
+  S.ytdbase = m.ytdbase == null ? null : m.ytdbase;
+  const days = rows.map(dayPct).filter(v => v != null).sort((a, z) => a - z);
+  S.packDay = days.length ? days[Math.floor(days.length / 2)] : null;
+  if (!S.order.length || m.t - S.sortT >= SORT_EVERY) { regroup(); S.sortT = m.t; }
+  let live = 0, rate = 0, stale = 0, off = 0;
+  for (const r of rows) {
+    if (r.es != null) live++;
+    rate += r.upd || 0;
+    if (r.age != null && r.age > 30) stale++;
+    if (r.flag === 'O') off++;
+  }
+  setT('cons', m.cons == null ? '—' : fmt(m.cons));
+  setT('ref', (m.ref || '—') + (m.es == null ? '' : '  ' + fmt(m.es)));
+  setT('live', live + '/' + rows.length);
+  setT('rate', rate.toFixed(0));
+  setT('flags', stale + ' / ' + off);
+  setT('clock', new Date(m.t * 1000).toISOString().slice(11, 19));
+  S.dirty = true;
+}
+
+const ms = v => (v * 1000).toFixed(0);
+function perfTick(ts) {
+  const dt = (ts - S.perfT) / 1000;
+  if (dt <= 0) return;
+  const arr = S.arrN ? S.arrSum / S.arrN : null, pnt = S.pntN ? S.pntSum / S.pntN : null;
+  setT('perf', (S.msgs / dt).toFixed(1) + '/s · ' + (S.bytes / dt / 1024).toFixed(0)
+       + ' KB/s · ' + S.drawMs.toFixed(2) + 'ms · ' + (S.paints / dt).toFixed(0) + '/'
+       + (S.frames / dt).toFixed(0) + 'fps'
+       + (arr == null ? '' : ' · age ' + ms(arr) + '/' + ms(pnt || 0) + 'ms'));
+  // every ~5 s hand the browser's view to the server, so --stats shows all
+  // three layers in one log line
+  if (ts - S.rep >= 5000 && sock && sock.readyState === 1 && arr != null) {
+    sock.send(JSON.stringify({perf: {push: S.msgs / dt, fps: S.frames / dt,
+      draw: S.drawMs, arr: arr * 1000, arrMax: S.arrMax * 1000,
+      pnt: (pnt || 0) * 1000, pntMax: S.pntMax * 1000,
+      hidden: document.hidden}}));
+    S.rep = ts;
+    S.arrMax = 0; S.pntMax = 0;
+  }
+  S.arrN = S.arrSum = S.pntN = S.pntSum = 0;
+  S.msgs = 0; S.bytes = 0; S.frames = 0; S.paints = 0; S.perfT = ts;
+}
+
+function frame(ts) {
+  if (!S.perfT) S.perfT = ts;
+  if (S.dirty) {
+    S.dirty = false;
+    const t0 = performance.now();
+    draw();
+    S.paints++;
+    S.drawMs = S.drawMs * .85 + (performance.now() - t0) * .15;
+    if (S.fresh) {            // only frames that painted a new snapshot
+      S.fresh = false;
+      const a = Date.now() / 1000 - S.t;
+      S.pntN++; S.pntSum += a; if (a > S.pntMax) S.pntMax = a;
+    }
+  }
+  S.frames++;
+  if (ts - S.perfT >= 500) perfTick(ts);
+  requestAnimationFrame(frame);
+}
+
+let sock, retry = 400;
+function connect() {
+  sock = new EngineSocket();
+  sock.onopen = () => { retry = 400; document.getElementById('dot').className = 'on'; };
+  sock.onmessage = onMsg;
+  sock.onclose = () => {
+    document.getElementById('dot').className = '';
+    setTimeout(connect, retry);
+    retry = Math.min(retry * 2, 4000);
+  };
+  sock.onerror = () => sock.close();
+}
+
+setT('gm', MODE_LABEL[S.mode]);
+setT('sm', SORT_LABEL[S.sort]);
+setT('vm', VIEW_LABEL[S.view]);
+resize();
+connect();
+frame();
+</script>
+<script>
+(() => {
+  const lbl = () => { document.getElementById('hzl').textContent =
+    ENGINE.rate === 'display' ? 'display' : ENGINE.rate + '/s'; };
+  const next = () => { ENGINE.nextRate(); lbl(); };
+  document.getElementById('hzb').addEventListener('click', next);
+  addEventListener('keydown', e => {
+    if (e.key === 'h' || e.key === 'H') next();
+  });
+  lbl();
+})();
+</script>
+</body></html>

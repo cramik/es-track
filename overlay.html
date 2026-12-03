@@ -1,0 +1,1787 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ES overlay (static)</title>
+<style>
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:#0a0d12;color:#e6edf7;
+    font:13px/1.35 ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}
+  body{display:flex;flex-direction:column}
+  #top{display:flex;align-items:flex-end;flex-wrap:wrap;gap:12px 24px;padding:11px 16px;
+    background:linear-gradient(#0d1219,#0a0e14);border-bottom:1px solid #1b2230}
+  .brand{font-weight:700;letter-spacing:.15em;font-size:12px;color:#5f7da3;
+    padding-bottom:7px;white-space:nowrap}
+  .kv span{font:600 14px ui-monospace,Menlo,Consolas,monospace;color:#c6d4e6}
+  .kv small{display:block;font-size:9.5px;color:#5f6c7d;letter-spacing:.09em;
+    text-transform:uppercase;margin-top:2px}
+  .btn{cursor:pointer;user-select:none;text-decoration:none}
+  .btn:hover span{color:#fff}
+  #lv.paused{color:#e0a23a}
+  #lv.on{color:#31c48d}
+  #dot{margin-left:auto;width:9px;height:9px;border-radius:50%;
+    background:#f26d6d;box-shadow:0 0 9px #f26d6d90;margin-bottom:10px}
+  #dot.on{background:#31c48d;box-shadow:0 0 9px #31c48d90}
+  #main{flex:1;display:flex;min-height:0}
+  #wrap{flex:1;position:relative;min-width:0}
+  #c{position:absolute;inset:0;width:100%;height:100%;display:block;cursor:crosshair}
+  #c.grab{cursor:grabbing}
+  #leg{width:290px;overflow-y:auto;border-left:1px solid #1b2230;padding:6px 0;
+    font:11px ui-monospace,Menlo,Consolas,monospace}
+  .li{display:grid;grid-template-columns:14px 1fr 72px 66px;align-items:center;gap:7px;
+    padding:2px 12px;cursor:pointer;user-select:none;white-space:nowrap}
+  .li:hover{background:#151b25}
+  .li i{height:3px;border-radius:2px}
+  .li b{font-weight:500;color:#9fb0c6;overflow:hidden;text-overflow:ellipsis}
+  .li em{font-style:normal;text-align:right}
+  .li u{text-decoration:none;text-align:right;color:#8fa3ba}
+  #lh{cursor:default;position:sticky;top:-6px;background:#0a0d12;z-index:1;
+    padding-top:5px;padding-bottom:5px;border-bottom:1px solid #161c26;margin-bottom:3px}
+  #lh:hover{background:#0a0d12}
+  #lh b,#lh em,#lh u{font:600 9px ui-sans-serif,system-ui;letter-spacing:.08em;
+    text-transform:uppercase;color:#5f6c7d}
+  #lh u.need{color:#e0a23a}
+  .li.off{opacity:.35}
+  .li.st b{color:#6b7889}
+  .gh{padding:9px 12px 3px;color:#5f7da3;font:700 9.5px ui-sans-serif,system-ui;
+    letter-spacing:.09em;text-transform:uppercase;cursor:pointer;user-select:none}
+  .gh:hover{color:#9fb7d6}
+  .gh.off{opacity:.45}
+  #hint{padding:10px 12px;color:#4a5768;font:10px ui-sans-serif,system-ui;line-height:1.55}
+  #hint b{color:#6b7c90;font-weight:600}
+  @media (max-width:640px){#main{flex-direction:column}#leg{width:auto;height:36%;
+    border-left:0;border-top:1px solid #1b2230}}
+  #hzb{cursor:pointer;user-select:none}
+  #hzb:hover span{color:#fff}
+</style></head><body>
+<div id="top">
+  <div class="brand">ES&nbsp;OVERLAY</div>
+  <div class="kv"><span id="cpct">—</span><small id="cpl">consensus · since base</small></div>
+  <div class="kv btn" id="vb" title="what the lines and numbers show (v)"><span id="vl">since base</span><small>value · v</small></div>
+  <div class="kv btn" id="lb" title="follow live data (l / double-click chart)"><span id="lv" class="on">live</span><small>view · l</small></div>
+  <div class="kv btn" id="wb" title="visible time window (w)"><span id="wl">all</span><small>window · w</small></div>
+  <div class="kv btn" id="ob" title="legend order (o)"><span id="ol">biggest move</span><small>sort · o</small></div>
+  <div class="kv btn" id="bb" title="what 0% means (b)"><span id="bl">first quote</span><small>base · b</small></div>
+  <div class="kv btn" id="sb" title="steps = exact tick timing, lines = smooth trend (s)"><span id="sl">steps</span><small>lines · s</small></div>
+  <div class="kv btn" id="xb" title="place ticks by our receive time or the venue's own stamp (x)"><span id="xl">received</span><small>time axis · x</small></div>
+  <div class="kv btn" id="rb" title="reset the base to now (r)"><span>&#8634;</span><small>rebase · r</small></div>
+  <div class="kv btn" id="ab" title="show every line (a)"><span>all</span><small>show · a</small></div>
+  <div class="kv"><span id="clock">—</span><small>utc</small></div>
+  <a class="kv btn" href="index.html"><span>&#8592;</span><small>tiles</small></a>
+  <div class="kv btn" id="hzb" title="update rate: every display frame with new data, or a fixed rate per second (h)"><span id="hzl">-</span><small>rate &middot; h</small></div>
+  <div id="dot"></div>
+</div>
+<div id="main">
+  <div id="wrap"><canvas id="c"></canvas></div>
+  <div id="leg"><div id="lh" class="li"><i></i><b>source</b><em id="lhv">since base</em><u id="lhr">first move</u></div><div id="items"></div>
+    <div id="hint"><b>Chart:</b> wheel zooms time around the cursor, drag pans,
+      shift-drag zooms to a box, double-click returns to live. Click drops a marker:
+      the right legend column becomes each source's first price change after it, in ms,
+      and sort "first to move" ranks by it (m clears).<br>
+      <b>Legend:</b> hover highlights, click hides, double-click solos; click a group
+      heading to hide/show the group. Dashed = stale feed. White = consensus.<br>
+      Steps (s) put each change at its own tick time, best for who-moved-first; lines
+      join tick to tick for a smoother trend. With base "window start" every line
+      starts at 0 on the left edge. The y-axis fits the pack; a source spiking far
+      outside it runs off the edge and is named top-left (f fits everything).<br>
+      <b>Value:</b> since base (rebase-able %), day % (vs the venue's previous close;
+      <b>~</b> = venue publishes none, so its close is estimated from the pack's day move
+      when it first appears), ytd % (vs the year-start ES level), or ES price (each
+      venue's quote in ES points at its current learned ratio).</div></div>
+</div>
+<script>
+const CFG = {"LEVEL":["POLY-PERP","TRADEXYZ","BITGET","BG-SP500","BG-RSPY","MEXC","MX-500","MX-500C","MX-500D1","HTX","HTX-500","DERIBIT","PHEMEX","GATE","GT-SPY","OKX-XSPY","OKX-SWAP","OKX-XSPC","OKX-500","ARCUS","BN-SPYB","SPYB-SOL","SPYx-SOL","SPYON-SOL","RH-SPY","ETH-SPYON","BSC-SPYON","BSC-SPYB","SPYx-DEX","SPYB-DEX","RH-POOL","BSC-POOL","CAP-US500","EC-SPX500","B2-SPXUSD","TN-US500","IMPLIEDOPEN"],"ANCHORED":{"POLY-PERP":"pperp","TRADEXYZ":"txyz","CAP-US500":"cap500","EC-SPX500":"ec500","B2-SPXUSD":"b2spx","TN-US500":"tn500","BITGET":"spy","MEXC":"spy","HTX":"spy","DERIBIT":"spy","BG-SP500":"spx","BG-RSPY":"spy","MX-500":"spx","MX-500C":"spx","MX-500D1":"spx","HTX-500":"spx","GT-SPY":"spy","OKX-XSPY":"spy","OKX-SWAP":"spy","OKX-XSPC":"spy","OKX-500":"spx","GATE":"spx","PHEMEX":"spy","BN-SPYB":"spy","SPYON-SOL":"spy","SPYB-SOL":"spy","SPYx-SOL":"spy","ARCUS":"spy","RH-SPY":"spy","ETH-SPYON":"spy","BSC-SPYON":"spy","BSC-SPYB":"spy","SPYx-DEX":"spy","SPYB-DEX":"spy","RH-POOL":"spy","BSC-POOL":"spy"},"FIELDS":["name","es","dev","age","rage","lat","upd","ok","err","flag","quote","chg60","chg300","chg_sess","chg_day","note","trk","vol","spk","med","xfer","tchg","xchg"],"WS_SPY":[{"name":"BITGET","kind":"bitget","tag":"SPYUSDT perp","anchor":"spy","url":"wss://ws.bitget.com/v2/ws/public","sub":{"op":"subscribe","args":[{"instType":"USDT-FUTURES","channel":"ticker","instId":"SPYUSDT"}]}},{"name":"MEXC","kind":"mexc","tag":"SPY_USDT perp","anchor":"spy","url":"wss://contract.mexc.com/edge","sub":{"method":"sub.ticker","param":{"symbol":"SPY_USDT"}}},{"name":"HTX","kind":"htx","tag":"SPY-USDT swap","anchor":"spy","url":"wss://api.hbdm.com/linear-swap-ws","sub":{"sub":"market.SPY-USDT.detail","id":"spy"}},{"name":"DERIBIT","kind":"deribit","tag":"SPY_USDC perp","anchor":"spy","url":"wss://www.deribit.com/ws/api/v2","sub":{"jsonrpc":"2.0","id":1,"method":"public/subscribe","params":{"channels":["ticker.SPY_USDC-PERPETUAL.100ms"]}}},{"name":"BG-SP500","kind":"bitget","tag":"SP500USDT perp","anchor":"spx","url":"wss://ws.bitget.com/v2/ws/public","sub":{"op":"subscribe","args":[{"instType":"USDT-FUTURES","channel":"ticker","instId":"SP500USDT"}]}},{"name":"BG-RSPY","kind":"bitget","tag":"RSPY spot","anchor":"spy","url":"wss://ws.bitget.com/v2/ws/public","sub":{"op":"subscribe","args":[{"instType":"SPOT","channel":"ticker","instId":"RSPYUSDT"}]}},{"name":"MX-500","kind":"mexc","tag":"SPX500_USDT perp","anchor":"spx","url":"wss://contract.mexc.com/edge","sub":{"method":"sub.ticker","param":{"symbol":"SPX500_USDT"}}},{"name":"MX-500C","kind":"mexc","tag":"SPX500_USDC perp","anchor":"spx","url":"wss://contract.mexc.com/edge","sub":{"method":"sub.ticker","param":{"symbol":"SPX500_USDC"}}},{"name":"MX-500D1","kind":"mexc","tag":"SPX500_USD1 perp","anchor":"spx","url":"wss://contract.mexc.com/edge","sub":{"method":"sub.ticker","param":{"symbol":"SPX500_USD1"}}},{"name":"HTX-500","kind":"htx","tag":"SPX500-USDT swap","anchor":"spx","url":"wss://api.hbdm.com/linear-swap-ws","sub":{"sub":"market.SPX500-USDT.detail","id":"spx"}},{"name":"GT-SPY","kind":"gate","tag":"SPY_USDT perp","anchor":"spy","url":"wss://fx-ws.gateio.ws/v4/ws/usdt","sub":{"channel":"futures.tickers","event":"subscribe","payload":["SPY_USDT"]}},{"name":"OKX-XSPY","kind":"okx","tag":"XSPY-USDT spot","anchor":"spy","url":"wss://ws.okx.com/ws/v5/public","sub":{"op":"subscribe","args":[{"channel":"tickers","instId":"XSPY-USDT"}]}},{"name":"OKX-SWAP","kind":"okx","tag":"SPY-USDT-SWAP","anchor":"spy","url":"wss://ws.okx.com/ws/v5/public","sub":{"op":"subscribe","args":[{"channel":"tickers","instId":"SPY-USDT-SWAP"}]}},{"name":"OKX-XSPC","kind":"okx","tag":"XSPY-USDC spot","anchor":"spy","url":"wss://ws.okx.com/ws/v5/public","sub":{"op":"subscribe","args":[{"channel":"tickers","instId":"XSPY-USDC"}]}},{"name":"OKX-500","kind":"okx","tag":"US500-USDT-SWAP","anchor":"spx","url":"wss://ws.okx.com/ws/v5/public","sub":{"op":"subscribe","args":[{"channel":"tickers","instId":"US500-USDT-SWAP"}]}},{"name":"GATE","kind":"gate","tag":"SPX500_USDT perp","anchor":"spx","url":"wss://fx-ws.gateio.ws/v4/ws/usdt","sub":{"channel":"futures.tickers","event":"subscribe","payload":["SPX500_USDT"]}},{"name":"PHEMEX","kind":"phemex","tag":"SPYon spot","anchor":"spy","url":"wss://ws.phemex.com","sub":{"id":1,"method":"spot_market24h.subscribe","params":[]}}],"WS_KEEPALIVE":{"bitget":[25,"ping"],"mexc":[15,"{\"method\": \"ping\"}"],"deribit":[25,"{\"jsonrpc\": \"2.0\", \"id\": 9, \"method\": \"public/test\", \"params\": {}}"],"phemex":[20,"{\"id\": 0, \"method\": \"server.ping\", \"params\": []}"]},"REST_SPY":[{"name":"BN-SPYB","tag":"SPYB spot","anchor":"spy","url":"https://data-api.binance.vision/api/v3/ticker/24hr?symbol=SPYBUSDT","price":["lastPrice"],"ts":["closeTime"],"prev":["openPrice"]},{"name":"SPYON-SOL","tag":"SPYon Ondo","anchor":"spy","url":"https://api.jup.ag/price/v3?ids=k18WJUULWheRkSpSquYGdNNmtuE2Vbw1hpuUi92ondo,SPYBo66VJPFjh1pXMb9Le53kDYWTK1zzYVDeVRWtsbi,XsoCS1TfEyfFhfvj8EtZ528L3CaKBDBRqRapnBbDF2W","pick_key":"k18WJUULWheRkSpSquYGdNNmtuE2Vbw1hpuUi92ondo","price":["usdPrice"],"ts":null},{"name":"SPYB-SOL","tag":"SPYB Solana","anchor":"spy","url":"https://api.jup.ag/price/v3?ids=k18WJUULWheRkSpSquYGdNNmtuE2Vbw1hpuUi92ondo,SPYBo66VJPFjh1pXMb9Le53kDYWTK1zzYVDeVRWtsbi,XsoCS1TfEyfFhfvj8EtZ528L3CaKBDBRqRapnBbDF2W","pick_key":"SPYBo66VJPFjh1pXMb9Le53kDYWTK1zzYVDeVRWtsbi","price":["usdPrice"],"ts":null},{"name":"SPYx-SOL","tag":"SPYx xStock","anchor":"spy","url":"https://api.jup.ag/price/v3?ids=k18WJUULWheRkSpSquYGdNNmtuE2Vbw1hpuUi92ondo,SPYBo66VJPFjh1pXMb9Le53kDYWTK1zzYVDeVRWtsbi,XsoCS1TfEyfFhfvj8EtZ528L3CaKBDBRqRapnBbDF2W","pick_key":"XsoCS1TfEyfFhfvj8EtZ528L3CaKBDBRqRapnBbDF2W","price":["usdPrice"],"ts":null},{"name":"ARCUS","tag":"SPY-USD perp","anchor":"spy","pick":"arcus","url":"https://api.arcus.xyz/v1/markets","price":["lastTradePrice"],"ts":null}],"REST_EVERY":{"https://external-api.kalshi.com/trade-api/v2/margin/markets/KXUS500PERP":0.5,"https://data-api.binance.vision/api/v3/ticker/24hr?symbol=SPYBUSDT":0.5,"https://api.arcus.xyz/v1/markets":1.0,"https://impliedopen.com/api/v1/implied/s-and-p-500":3.0,"https://api.jup.ag/price/v3?ids=k18WJUULWheRkSpSquYGdNNmtuE2Vbw1hpuUi92ondo,SPYBo66VJPFjh1pXMb9Le53kDYWTK1zzYVDeVRWtsbi,XsoCS1TfEyfFhfvj8EtZ528L3CaKBDBRqRapnBbDF2W":3.0},"DEX_SPY":[{"name":"RH-SPY","tag":"Robinhood Chain SPY","anchor":"spy","addr":"0x117cc2133c37B721F49dE2A7a74833232B3B4C0C"},{"name":"ETH-SPYON","tag":"Ethereum SPYon Ondo","anchor":"spy","addr":"0xFeDC5f4a6c38211c1338aa411018DFAf26612c08"},{"name":"BSC-SPYON","tag":"BSC SPYon Ondo","anchor":"spy","addr":"0x6a708EAD771238919D85930b5a0f10454E1C331a"},{"name":"BSC-SPYB","tag":"BSC SPYB","anchor":"spy","addr":"0x7138b48df7D98D7e3cc221BfE7192D0a178182D8"},{"name":"SPYx-DEX","tag":"SPYx xStock pools","anchor":"spy","addr":"XsoCS1TfEyfFhfvj8EtZ528L3CaKBDBRqRapnBbDF2W"},{"name":"SPYB-DEX","tag":"SPYB Solana pools","anchor":"spy","addr":"SPYBo66VJPFjh1pXMb9Le53kDYWTK1zzYVDeVRWtsbi"}],"POOLS":[{"name":"RH-POOL","tag":"Robinhood SPY/USDG uni v3","anchor":"spy","http":"https://robinhood.drpc.org","ws":"wss://robinhood.drpc.org","pool":"0xa7Bb1AC63BBaB0C44316E6c8C455213441689167","base":"0x117cc2133c37B721F49dE2A7a74833232B3B4C0C","quote":"0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168","dec_base":18,"dec_quote":6},{"name":"BSC-POOL","tag":"BSC SPYB/USDT pancake v3","anchor":"spy","http":"https://bsc-dataseed.bnbchain.org","ws":"wss://bsc-rpc.publicnode.com","pool":"0x7aA6d92Fc369A8C1EDc631A3aAc44eFB0808ddbF","base":"0x7138b48df7D98D7e3cc221BfE7192D0a178182D8","quote":"0x55d398326f99059fF775485246999027B3197955","dec_base":18,"dec_quote":18}],"SWAP_V3":"0xc42079f94a6350d7e6235f29174924f928cc2ac818eb64fed8004e115fbcca67","PHEMEX_SPOT":"SSPYONUSDT","IOPEN_URL":"https://impliedopen.com/api/v1/implied/s-and-p-500","PPERP_BASE":"https://api.perpetuals.polymarket.com","PPERP_WS":"wss://ws.perpetuals.polymarket.com/v1/ws","PPERP_SYMBOL":"SP500-USD","HL_INFO":"https://api.hyperliquid.xyz/info","HL_WS":"wss://api.hyperliquid.xyz/ws","TRADEXYZ_COIN":"xyz:SP500","TRADEXYZ_DEX":"xyz","CAP_WS":"wss://pusher-cc.backend-capital.com/app/app_key?protocol=7&client=js&version=8.4.0&flash=false","CAP_CHANNEL":"21680337780298948","EC_WS":"wss://instruments.eightcap.com/v1/ws/prices?uid=zmixzja0&ruid=mguzogux","EC_SYMBOL":"SPX500","B2_WS":"wss://bbp-ts-api-b2primemu.flexprotect.org/marketdata/v5/guest/","B2_MARKET":"cfd.spx_usd","TN_WS":"wss://delayed.tradenation.com/socket.io/?EIO=3&transport=websocket","TN_QUOTE":872703,"ANCHOR_ALPHA":0.2,"TAPE_FRESH_S":30.0,"XFER_MAX":2.0,"CONSENSUS_FRESH_S":10.0,"CONSENSUS_MAX_DEV":2.5,"WS_SILENT_S":60,"REF_RANK":["B2-SPXUSD","EC-SPX500","CAP-US500","POLY-PERP","BITGET"],"DEX_MIN_VOL24":25000.0,"DEX_MIN_TXNS24":200,"MET_WIN":180.0,"MET_EVERY":2.0,"PUSH_HZ":10.0,"INTERVAL":1.5,"YTD_BASE":6900.5,"ENABLE":{"spy":true,"iopen":true,"pperp":true,"txyz":true,"brokers":true}};
+/* static_engine.js -- futures_tracker + dashboard.payload(), in the browser.
+
+The static dashboard has no server: this file opens every venue's public feed
+straight from the page and builds the same push message dashboard.py sends over
+/ws, so the tile and overlay UIs run unchanged. build_static.py inlines it into
+static/index.html and static/overlay.html together with CFG, a JSON dump of the
+venue tables in futures_tracker.py (one source of truth for symbols and URLs).
+
+What a browser cannot reach, and so is missing here (see build_static.SKIP):
+  TV, TV-*   data.tradingview.com answers 403 to any Origin but its own
+  KALSHI     external-api.kalshi.com answers 403 to a foreign Origin
+  PX-US500   PrimeXBT's bars endpoint sends no CORS header
+Eightcap's config call has no CORS either, so its socket URL is fetched once
+at build time and embedded (CFG.EC_WS).
+
+Anchor tape: with TradingView gone, the ES level everything is scaled to is
+impliedopen's inputs.futures_price (Yahoo ES=F), paired with each class's quote
+at meta.futures_market_time -- the same time-aligned, per-print EMA that
+futures_tracker.learn_anchors() runs against TV.
+*/
+'use strict';
+const ENGINE = (() => {
+  const C = CFG;
+  const TAPE = 'IMPLIEDOPEN';
+  const now = () => (performance.timeOrigin + performance.now()) / 1000;
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+  // ------------------------------------------------------------- utilities
+  function num(v) {
+    if (v == null) return null;
+    if (typeof v === 'number') return Number.isFinite(v) ? v : null;
+    const s = String(v).replace(/,/g, '').replace(/\+/g, '').trim();
+    if (!s) return null;
+    const f = Number(s);
+    return Number.isFinite(f) ? f : null;
+  }
+  const epochOf = v => { v = num(v); return v == null ? null : (v > 1e11 ? v / 1000 : v); };
+  function epochUnit(v, unit = 'ms') {
+    v = num(v);
+    if (v == null) return null;
+    if (v < 1e10) return v;
+    return v / ({ns: 1e9, us: 1e6, ms: 1e3, s: 1}[unit] || 1e3);
+  }
+  const r2 = v => Math.round(v * 100) / 100;
+  const fmt2 = v => v.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+  const fmt0 = v => v.toLocaleString('en-US', {maximumFractionDigits: 0});
+  const pyf = v => (v == null ? 'None' : String(v));
+  function median(a) {
+    const s = [...a].sort((x, y) => x - y), n = s.length;
+    return n % 2 ? s[(n - 1) >> 1] : (s[n / 2 - 1] + s[n / 2]) / 2;
+  }
+  // index of the last [t, v] pair with t <= x, or -1
+  function lastAtOrBefore(arr, x) {
+    let lo = 0, hi = arr.length;
+    while (lo < hi) { const m = (lo + hi) >> 1; if (arr[m][0] <= x) lo = m + 1; else hi = m; }
+    return lo - 1;
+  }
+  function dig(obj, path) {
+    for (const k of path || []) { if (obj == null) return null; obj = obj[k]; }
+    return obj === undefined ? null : obj;
+  }
+  function findObj(node, key, value) {
+    const want = String(value).toUpperCase();
+    if (Array.isArray(node)) {
+      for (const v of node) { const h = findObj(v, key, value); if (h) return h; }
+    } else if (node && typeof node === 'object') {
+      if (String(node[key] ?? '').toUpperCase() === want) return node;
+      for (const v of Object.values(node)) { const h = findObj(v, key, value); if (h) return h; }
+    }
+    return null;
+  }
+  async function gunzip(buf) {
+    const s = new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'));
+    return new Response(s).text();
+  }
+
+  // ------------------------------------------------------------ source state
+  const S = {};
+  function src(name) {
+    return S[name] || (S[name] = {
+      price: null, exch_ts: null, recv_ts: null, lat_ms: null, note: '', ok: 0, err: 0,
+      last_err: null, ticks: [], samples: [], changes: 0, extra: {}, xfer: [], chg_xts: null});
+  }
+  let CHANGED = true;            // anything published or failed since the last push
+  function publish(name, price, exch_ts, lat_ms, note, extra, t) {
+    CHANGED = true;
+    const st = src(name);
+    t = t || now();
+    const prev = st.price;
+    extra = extra || {};
+    st.ok++; st.recv_ts = t; st.lat_ms = lat_ms ?? null; st.note = note || '';
+    const keep = {};
+    for (const [k, v] of Object.entries(st.extra))
+      if (k.startsWith('prev_') && v != null && extra[k] == null) keep[k] = v;
+    st.extra = Object.assign(keep, extra);
+    if (price != null) {
+      st.price = price;
+      st.exch_ts = exch_ts || null;
+      if (exch_ts) {
+        st.xfer.push(t - exch_ts);
+        if (st.xfer.length > 400) st.xfer.splice(0, 200);
+      }
+      st.samples.push([t, price]);
+      if (st.samples.length > 40000) st.samples.splice(0, 10000);
+      if (prev == null || Math.abs(price - prev) > 1e-9) {
+        st.changes++;
+        st.chg_xts = exch_ts || null;
+        st.ticks.push([t, price]);
+        if (st.ticks.length > 20000) st.ticks.splice(0, 5000);
+      }
+    }
+    return prev;
+  }
+  function fail(name, err) {
+    CHANGED = true;
+    const st = src(name);
+    st.err++;
+    st.last_err = String(err && err.message ? err.message : err).slice(0, 180);
+    st.recv_ts = now();
+  }
+  function xferS(name) {
+    const xs = src(name).xfer.slice(-300).sort((a, b) => a - b);
+    if (!xs.length) return null;
+    const est = Math.max(0, xs[Math.floor(xs.length * 0.1)]);
+    return est <= C.XFER_MAX ? Math.round(est * 1000) / 1000 : null;
+  }
+  function pxAt(name, t) {
+    const s = src(name).samples;
+    if (!s.length || s[0][0] > t) return null;
+    const i = lastAtOrBefore(s, t);
+    return i >= 0 ? s[i][1] : null;
+  }
+
+  // -------------------------------------------------------------- transport
+  async function http(url, opts = {}, timeout = 10) {
+    const ac = new AbortController();
+    const tm = setTimeout(() => ac.abort(), timeout * 1000);
+    const t0 = performance.now();
+    try {
+      const r = await fetch(url, {...opts, signal: ac.signal, cache: 'no-store'});
+      const body = await r.text();
+      return {status: r.status, headers: r.headers, lat: performance.now() - t0, t: now(),
+              json: () => JSON.parse(body)};
+    } finally {
+      clearTimeout(tm);
+    }
+  }
+  const postJSON = (url, obj, timeout) =>
+    http(url, {method: 'POST', headers: {'Content-Type': 'application/json'},
+               body: JSON.stringify(obj)}, timeout);
+
+  // Fixed-rate poll with 429 backoff -- futures_tracker.Pacer.
+  function loop(base, body, cap = 30) {
+    const p = {base, period: base, next: now()};
+    p.check = r => {
+      if (r.status === 429) {
+        p.period = Math.min(cap, p.period * 2);
+        const ra = parseFloat(r.headers.get('retry-after')) || 0;
+        p.next = Math.max(p.next, now() + ra);
+        throw new Error(`429 rate limited, polling every ${p.period}s`);
+      }
+      if (r.status >= 400) throw new Error(`HTTP ${r.status}`);
+      p.period = Math.max(p.base, p.period * 0.8);
+    };
+    (async () => {
+      for (;;) {
+        try { await body(p); } catch (e) { /* body reports its own failures */ }
+        p.next += p.period;
+        const t = now();
+        if (p.next < t) p.next = t;
+        await sleep((p.next - t) * 1000);
+      }
+    })();
+  }
+
+  // Reconnecting socket. `ka` = [seconds, frame] keepalive; a socket silent for
+  // `silent` seconds is torn down and rebuilt (half-open after a network change).
+  const SOCKS = [];
+  let STOPPED = false;
+  // Chrome caps live websockets per renderer (~30), and a same-origin
+  // navigation or reload does not release the old page's sockets for tens of
+  // seconds -- every new handshake then dies at once with 1006. Closing them
+  // ourselves on pagehide frees the slots immediately.
+  addEventListener('pagehide', () => {
+    STOPPED = true;
+    for (const s of SOCKS) { try { s.ws && s.ws.close(1000); } catch (e) {} }
+  });
+  addEventListener('pageshow', ev => { if (ev.persisted) location.reload(); });
+  function openSock(o) {
+    const names = o.names || [o.name];
+    const failAll = e => names.forEach(n => fail(n, e));
+    const rec = {name: names.join(','), url: o.url, ws: null, opens: 0, fails: 0};
+    SOCKS.push(rec);
+    // Chrome throttles websocket handshakes when many fail at once (seen right
+    // after navigating away from a page that held ~25 sockets): a fixed 3 s
+    // retry kept every socket failing for ~30 s. Back off exponentially with
+    // jitter instead, and reset once a socket opens.
+    const retry = () => {
+      const s = Math.min(30, 2 * 2 ** Math.min(rec.fails++, 4));
+      setTimeout(start, s * (0.5 + Math.random()) * 1000);
+    };
+    function start() {
+      if (STOPPED) return;
+      let ws, kaT = null, wdT = null, lastMsg = now();
+      try { ws = new WebSocket(o.url); } catch (e) { failAll(e); retry(); return; }
+      rec.ws = ws;
+      if (o.binary) ws.binaryType = 'arraybuffer';
+      ws.onopen = () => {
+        rec.opens++;
+        rec.fails = 0;
+        lastMsg = now();
+        try { o.open && o.open(ws); } catch (e) { failAll(e); }
+        if (o.ka) kaT = setInterval(() => { if (ws.readyState === 1) ws.send(o.ka[1]); },
+                                    o.ka[0] * 1000);
+      };
+      ws.onmessage = ev => {
+        const t = now();
+        lastMsg = t;
+        try { o.msg(ev.data, t, ws); } catch (e) { failAll(e); }
+      };
+      ws.onclose = ev => {
+        clearInterval(kaT); clearInterval(wdT);
+        if (STOPPED) return;
+        failAll(`socket closed ${ev.code}${ev.reason ? ' ' + ev.reason : ''}`);
+        retry();
+      };
+      const silent = o.silent || C.WS_SILENT_S;
+      wdT = setInterval(() => {
+        if (now() - lastMsg > silent) { lastMsg = now(); try { ws.close(); } catch (e) {} }
+      }, 5000);
+    }
+    setTimeout(start, SOCKS.length * 60);          // stagger the opening handshakes
+  }
+
+  // ------------------------------------------------------- SPY-complex sockets
+  function spyPub(sp, px, ts, note, extra, t) {
+    if (px != null) publish(sp.name, px, ts, null, `${sp.tag} ${note}`.slice(0, 46), extra, t);
+  }
+  function spyHandle(sp, j, t) {
+    const k = sp.kind;
+    if (k === 'bitget') {
+      for (const d of j.data || [])
+        spyPub(sp, num(d.lastPr), epochOf(d.ts), `ws bid ${pyf(num(d.bidPr))}`,
+               {bid: num(d.bidPr), ask: num(d.askPr)}, t);
+    } else if (k === 'mexc') {
+      const d = j.data;
+      if (d && typeof d === 'object' && !Array.isArray(d))
+        spyPub(sp, num(d.lastPrice), epochOf(d.timestamp), 'ws tick',
+               {index: num(d.indexPrice)}, t);
+    } else if (k === 'htx') {
+      if (String(j.ch || '').endsWith('.detail')) {
+        const tk = j.tick || {};
+        spyPub(sp, num(tk.close), epochOf(j.ts || tk.ts), 'ws detail', {}, t);
+      }
+    } else if (k === 'deribit') {
+      const d = (j.params || {}).data || {};
+      spyPub(sp, num(d.last_price), epochOf(d.timestamp), `ws mark ${pyf(num(d.mark_price))}`,
+             {index: num(d.index_price)}, t);
+    } else if (k === 'okx') {
+      for (const d of j.data || [])
+        spyPub(sp, num(d.last), epochOf(d.ts), `ws bid ${pyf(num(d.bidPx))}`,
+               {bid: num(d.bidPx), ask: num(d.askPx)}, t);
+    } else if (k === 'gate') {
+      const res = j.result;
+      for (const d of Array.isArray(res) ? res : res ? [res] : [])
+        if (d && typeof d === 'object' && d.contract === subKey(sp))
+          spyPub(sp, num(d.last), epochOf(j.time_ms || d.time_ms),
+                 `ws mark ${pyf(num(d.mark_price))}`, {index: num(d.index_price)}, t);
+    } else if (k === 'phemex') {
+      const d = j.spot_market24h || {};
+      if (String(d.symbol || '').toUpperCase() !== C.PHEMEX_SPOT) return;
+      const sc = v => (v ? v / 1e8 : null);
+      const bid = sc(num(d.bidEp)), ask = sc(num(d.askEp));
+      spyPub(sp, sc(num(d.lastEp)), epochUnit(j.timestamp, 'ns'), `ws bid ${pyf(bid)}`,
+             {bid, ask, index: sc(num(d.indexEp))}, t);
+    }
+  }
+  // Instruments that share a venue endpoint share one socket (17 rows -> 7
+  // sockets), so a message is routed by the instrument it names.
+  function subKey(sp) {
+    const s = Array.isArray(sp.sub) ? sp.sub[0] : sp.sub;
+    switch (sp.kind) {
+      case 'bitget': case 'okx': return s.args[0].instId;
+      case 'mexc': return s.param.symbol;
+      case 'htx': return s.sub;
+      case 'gate': return s.payload[0];
+      default: return '*';
+    }
+  }
+  function msgKey(kind, j) {
+    switch (kind) {
+      case 'bitget': case 'okx': return (j.arg || {}).instId;
+      case 'mexc': return j.symbol;
+      case 'htx': return j.ch;
+      default: return '*';
+    }
+  }
+  function spyText(group, raw, t, ws) {
+    if (!raw || raw === 'pong') return;
+    let j;
+    try { j = JSON.parse(raw); } catch (e) { return; }
+    if (!j || typeof j !== 'object' || Array.isArray(j)) return;
+    if ('ping' in j) { ws.send(JSON.stringify({pong: j.ping})); return; }   // HTX keepalive
+    const kind = group[0].kind;
+    if (kind === 'gate') { group.forEach(sp => spyHandle(sp, j, t)); return; }  // per-item filter
+    const key = msgKey(kind, j);
+    for (const sp of group) if (key === '*' || subKey(sp) === key) spyHandle(sp, j, t);
+  }
+  function spySocket(group) {
+    const kind = group[0].kind, ka = C.WS_KEEPALIVE[kind];
+    const names = group.map(sp => sp.name);
+    let q = Promise.resolve();            // keep gzip frames in arrival order
+    openSock({
+      names, url: group[0].url, binary: kind === 'htx', ka: ka || null,
+      open: ws => {
+        for (const sp of group)
+          for (let m of Array.isArray(sp.sub) ? sp.sub : [sp.sub]) {
+            m = {...m};
+            if (kind === 'gate') m.time = Math.floor(now());
+            ws.send(JSON.stringify(m));
+          }
+      },
+      msg: (raw, t, ws) => {
+        if (typeof raw !== 'string') {
+          q = q.then(() => gunzip(raw)).then(s => spyText(group, s, t, ws))
+               .catch(e => names.forEach(n => fail(n, e)));
+          return;
+        }
+        spyText(group, raw, t, ws);
+      },
+    });
+  }
+
+  // ------------------------------------------------------------- REST venues
+  function arcusSpy(j) {
+    for (const m of (j || {}).markets || [])
+      if (String(m.marketDisplayName || '').toUpperCase() === 'SPY-USD') return m;
+    return {};
+  }
+  function spyRest() {
+    const groups = {};
+    for (const sp of C.REST_SPY) (groups[sp.url] = groups[sp.url] || []).push(sp);
+    for (const [url, specs] of Object.entries(groups)) {
+      loop(C.REST_EVERY[url] ?? C.INTERVAL, async p => {
+        let r, j;
+        try { r = await http(url); p.check(r); j = r.json(); }
+        catch (e) { specs.forEach(sp => fail(sp.name, e)); return; }
+        for (const sp of specs) {
+          try {
+            const base = sp.pick === 'arcus' ? arcusSpy(j)
+                       : sp.pick_key ? (j[sp.pick_key] || {})
+                       : sp.find ? (findObj(j, sp.find[0], sp.find[1]) || {}) : j;
+            const px = num(dig(base, sp.price));
+            const ts = sp.ts ? epochUnit(dig(base, sp.ts), sp.unit || 'ms') : null;
+            publish(sp.name, px, ts, r.lat, `${sp.tag} rest` + (ts ? '' : ' (no venue ts)'),
+                    {prev_day: sp.prev ? num(dig(base, sp.prev)) : null}, r.t);
+          } catch (e) { fail(sp.name, e); }
+        }
+      });
+    }
+  }
+
+  function wmedian(rows) {
+    rows = [...rows].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+    const half = rows.reduce((s, r) => s + r[1], 0) / 2;
+    let acc = 0;
+    for (const [v, w] of rows) { acc += w; if (acc >= half) return v; }
+    return rows[rows.length - 1][0];
+  }
+  function dexPools(pairs, addr) {
+    const out = [];
+    for (const p of pairs || []) {
+      const base = String(((p.baseToken || {}).address) || '').toLowerCase();
+      if (base !== addr.toLowerCase()) continue;
+      const px = num(p.priceUsd);
+      if (px == null || px <= 0) continue;
+      const vol = num((p.volume || {}).h24) || 0;
+      const liq = num((p.liquidity || {}).usd) || 0;
+      const tx = Object.values(((p.txns || {}).h24) || {}).reduce((s, v) => s + (parseInt(v) || 0), 0);
+      const pct = num((p.priceChange || {}).h24);
+      out.push([px, pct, Math.max(vol + 0.01 * liq, 1), vol, tx]);
+    }
+    return out;
+  }
+  function dexPrice(pairs, addr) {
+    const pools = dexPools(pairs, addr);
+    if (!pools.length) return [null, 0, 0];
+    return [wmedian(pools.map(p => [p[0], p[2]])), pools.length,
+            pools.reduce((s, p) => s + p[3], 0)];
+  }
+  function dexPrevPx(pairs, addr, pxNow) {
+    const pools = dexPools(pairs, addr).filter(p => p[1] != null && p[1] > -100);
+    if (!pools.length) return null;
+    if (pools.reduce((s, p) => s + p[3], 0) < C.DEX_MIN_VOL24 ||
+        pools.reduce((s, p) => s + p[4], 0) < C.DEX_MIN_TXNS24) return null;
+    const pct = wmedian(pools.map(p => [p[1], p[2]]));
+    const px = pxNow || dexPrice(pairs, addr)[0];
+    return px ? px / (1 + pct / 100) : null;
+  }
+  function dexFeed() {
+    const BASE = 'https://api.dexscreener.com/latest/dex/tokens/';
+    loop(Math.max(2, C.INTERVAL * 2), p => Promise.all(C.DEX_SPY.map(async sp => {
+      try {
+        const r = await http(BASE + sp.addr);
+        p.check(r);
+        const pairs = (r.json() || {}).pairs;
+        const [px, n, vol] = dexPrice(pairs, sp.addr);
+        publish(sp.name, px, null, r.lat,
+                px != null ? `${sp.tag} dex ${n} pools $${fmt0(vol)}/24h`
+                           : `${sp.tag} dex (no live pools)`,
+                {prev_day: dexPrevPx(pairs, sp.addr, px)}, r.t);
+      } catch (e) { fail(sp.name, e); }
+    })));
+  }
+
+  function impliedOpen() {
+    loop(C.REST_EVERY[C.IOPEN_URL] ?? 3, async p => {
+      try {
+        const r = await http(C.IOPEN_URL);
+        p.check(r);
+        const j = r.json(), inputs = j.inputs || {}, meta = j.meta || {};
+        const fut = num(inputs.futures_price), io = num(j.implied_open);
+        const ch = num(j.implied_change), vix = num(meta.vix);
+        let note = io != null ? `impl open ${fmt2(io)}` : 'implied open';
+        if (ch != null) note += ` (${ch >= 0 ? '+' : ''}${ch.toFixed(2)})`;
+        if (vix) note += ` VIX ${vix}`;
+        const mt = Date.parse(meta.futures_market_time);
+        publish(TAPE, fut, null, r.lat, note,
+                {implied_open: io, implied_change: ch, spot: num(inputs.spot_price),
+                 sigma_1d: num(j.sigma_1d), futures_ticker: meta.futures_ticker,
+                 reported: j.timestamp, mkt_ts: Number.isFinite(mt) ? mt / 1000 : null}, r.t);
+      } catch (e) { fail(TAPE, e); }
+    });
+  }
+
+  // ----------------------------------------------------------- on-chain pools
+  function poolFeed(sp) {
+    let orient = null;
+    const blk = new Map();
+    const rpc = async (method, params, timeout = 10) => {
+      const r = await postJSON(sp.http, {jsonrpc: '2.0', id: 1, method, params}, timeout);
+      const j = r.json();
+      if (j.error) throw new Error(j.error.message || 'rpc error');
+      return j.result;
+    };
+    async function side() {
+      if (orient == null) {
+        const t0 = await rpc('eth_call', [{to: sp.pool, data: '0x0dfe1681'}, 'latest']);
+        if (typeof t0 !== 'string' || t0.length < 42) throw new Error('token0() unavailable');
+        orient = ('0x' + t0.slice(-40)).toLowerCase() === sp.base.toLowerCase();
+      }
+      return orient;
+    }
+    async function pub(hex, ts, how, t) {
+      const s = Number(BigInt('0x' + hex));
+      let px = null;
+      if (s > 0 && s < 2 ** 160) {
+        const b0 = await side();
+        const d0 = b0 ? sp.dec_base : sp.dec_quote, d1 = b0 ? sp.dec_quote : sp.dec_base;
+        const ratio = (s / 2 ** 96) ** 2 * 10 ** (d0 - d1);
+        if (ratio > 0) {
+          px = b0 ? ratio : 1 / ratio;
+          if (!(px >= 10 && px <= 1e6)) px = null;
+        }
+      }
+      if (px == null) { fail(sp.name, `implausible sqrtPriceX96 ${s}`); return; }
+      publish(sp.name, px, ts, null, `${sp.tag} ${how}` + (ts ? '' : ' (no venue ts)'), {}, t);
+    }
+    let q = Promise.resolve();
+    openSock({
+      name: sp.name, url: sp.ws, silent: 120,
+      // an idle pool is silent, not broken: a cheap call keeps traffic flowing
+      ka: [30, JSON.stringify({jsonrpc: '2.0', id: 2, method: 'eth_chainId', params: []})],
+      open: ws => {
+        ws.send(JSON.stringify({jsonrpc: '2.0', id: 1, method: 'eth_subscribe',
+                                params: ['logs', {address: sp.pool, topics: [C.SWAP_V3]}]}));
+        rpc('eth_call', [{to: sp.pool, data: '0x3850c7bd'}, 'latest'])
+          .then(r => (typeof r === 'string' && r.length >= 66)
+                ? pub(r.slice(2, 66), null, 'slot0', now()) : null)
+          .catch(e => fail(sp.name, e));
+      },
+      msg: (raw, t, ws) => {
+        const m = JSON.parse(raw);
+        if (m.id === 1 && m.error) { fail(sp.name, m.error.message || 'subscribe refused'); ws.close(); return; }
+        const res = (m.params || {}).result || {};
+        const data = String(res.data || '').slice(2);
+        if (data.length < 192) return;
+        const hex = data.slice(128, 192), bn = res.blockNumber;   // word 3 = sqrtPriceX96
+        q = q.then(async () => {
+          let ts = blk.get(bn);
+          if (ts == null) {
+            try {
+              const b = await rpc('eth_getBlockByNumber', [bn, false], 6);
+              ts = parseInt((b || {}).timestamp || '0x0', 16) || null;
+            } catch (e) { /* keep the price, lose the stamp */ }
+            if (ts) {
+              blk.set(bn, ts);
+              if (blk.size > 256) blk.delete(blk.keys().next().value);
+            }
+          }
+          await pub(hex, ts, 'push', t);
+        }).catch(e => fail(sp.name, e));
+      },
+    });
+  }
+
+  // ----------------------------------------------------- S&P perps (direct)
+  async function polyPerp() {
+    const N = 'POLY-PERP';
+    let iid = null;
+    while (iid == null) {
+      try {
+        const r = await http(C.PPERP_BASE + '/v1/info/instruments', {}, 12);
+        for (const i of r.json()) {
+          const sym = String(i.symbol || '').toUpperCase();
+          const dsp = String(i.display_symbol || '').toUpperCase();
+          if (sym === C.PPERP_SYMBOL.toUpperCase() || dsp.startsWith('USA500')) {
+            iid = i.instrument_id; break;
+          }
+        }
+      } catch (e) { fail(N, e); }
+      if (iid == null) await sleep(10000);
+    }
+    const snap = async () => {
+      try {
+        const r = await http(`${C.PPERP_BASE}/v1/info/tickers?instrument_id=${iid}`, {}, 12);
+        const t = (r.json() || [{}])[0] || {};
+        const mark = num(t.mark_price), mid = num(t.mid_price);
+        const px = mid || mark || num(t.last_price);
+        if (px != null)
+          publish(N, px, epochOf(t.timestamp), r.lat,
+                  `rest mark ${pyf(mark)} idx ${pyf(num(t.index_price))}`,
+                  {index_price: num(t.index_price), mark_price: mark,
+                   open_interest: num(t.open_interest), funding_rate: num(t.funding_rate)}, r.t);
+      } catch (e) { fail(N, e); }
+    };
+    snap();
+    setInterval(snap, 20000);
+    openSock({
+      name: N, url: C.PPERP_WS, silent: 600,
+      open: ws => ws.send(JSON.stringify({id: 1, req: 'sub', chs: [`bbo::${iid}`, `trades::${iid}`]})),
+      msg: (raw, tr) => {
+        let j;
+        try { j = JSON.parse(raw); } catch (e) { return; }
+        const ch = String(j.ch || ''), ts = j.ts, ets = j.ets;
+        const xchg = (ts && ets) ? `${((ts - ets) / 1000).toFixed(3)}s` : 'unknown';
+        if (ch.startsWith('bbo::')) {
+          const d = j.data || {}, bp = num(d.bp), ap = num(d.ap);
+          if (bp && ap)
+            publish(N, (bp + ap) / 2, epochOf(ets) || epochOf(ts), null,
+                    `bbo ${bp}/${ap} xchg ${xchg}`,
+                    {bid: bp, ask: ap, spread: ap - bp, sequence: j.sq,
+                     xchg_delay_ms: (ts && ets) ? ts - ets : null}, tr);
+        } else if (ch.startsWith('trades::')) {
+          for (const x of j.data || []) {
+            const p = num(x.price);
+            if (p != null)
+              publish(N, p, epochOf(x.timestamp), null, `trade ${p} xchg ${xchg}`,
+                      {last_trade: p, sequence: j.sq}, tr);
+          }
+        }
+      },
+    });
+  }
+
+  function tradeXyz() {
+    const N = 'TRADEXYZ';
+    const snap = async () => {
+      try {
+        const r = await postJSON(C.HL_INFO, {type: 'metaAndAssetCtxs', dex: C.TRADEXYZ_DEX}, 12);
+        const [meta, ctxs] = r.json();
+        const names = (meta.universe || []).map(u => u.name);
+        const i = names.indexOf(C.TRADEXYZ_COIN);
+        if (i < 0) { fail(N, `${C.TRADEXYZ_COIN} not on dex ${C.TRADEXYZ_DEX}`); return; }
+        const ctx = ctxs[i] || {};
+        const px = num(ctx.midPx) || num(ctx.markPx) || num(ctx.oraclePx);
+        if (px == null) return;
+        const orc = num(ctx.oraclePx);
+        publish(N, px, null, r.lat, `rest mid ${fmt2(px)}` + (orc ? ` oracle ${fmt2(orc)}` : ''),
+                {mark: num(ctx.markPx), oracle: orc, prev_day: num(ctx.prevDayPx),
+                 funding: num(ctx.funding), open_interest: num(ctx.openInterest),
+                 day_volume: num(ctx.dayNtlVlm)}, r.t);
+      } catch (e) { fail(N, e); }
+    };
+    snap();
+    setInterval(snap, 20000);
+    openSock({
+      name: N, url: C.HL_WS, silent: 600,
+      ka: [50, JSON.stringify({method: 'ping'})],
+      open: ws => {
+        for (const kind of ['bbo', 'trades'])
+          ws.send(JSON.stringify({method: 'subscribe', subscription: {type: kind, coin: C.TRADEXYZ_COIN}}));
+      },
+      msg: (raw, t) => {
+        let j;
+        try { j = JSON.parse(raw); } catch (e) { return; }
+        const ch = j.channel;
+        if (ch === 'error') { fail(N, j.data); return; }
+        const d = j.data || {};
+        if (ch === 'bbo') {
+          const lv = d.bbo || [];
+          if (lv.length < 2) return;
+          const bp = num((lv[0] || {}).px), ap = num((lv[1] || {}).px);
+          if (bp && ap)
+            publish(N, (bp + ap) / 2, epochOf(d.time), null, `bbo ${bp}/${ap}`,
+                    {bid: bp, ask: ap, spread: ap - bp}, t);
+        } else if (ch === 'trades') {
+          for (const x of Array.isArray(d) ? d : [d]) {
+            const p = num(x.px);
+            if (p != null)
+              publish(N, p, epochOf(x.time), null, `trade ${p}`,
+                      {last_trade: p, side: x.side, size: num(x.sz)}, t);
+          }
+        }
+      },
+    });
+  }
+
+  // ------------------------------------------------------------- broker CFDs
+  function capital() {
+    const N = 'CAP-US500';
+    openSock({
+      name: N, url: C.CAP_WS, silent: 120, ka: [30, '{"event":"pusher:ping","data":{}}'],
+      open: ws => ws.send(JSON.stringify({event: 'pusher:subscribe', data: {channel: C.CAP_CHANNEL}})),
+      msg: (raw, t, ws) => {
+        const j = JSON.parse(raw), ev = j.event;
+        if (ev === 'pusher:ping') { ws.send('{"event":"pusher:pong","data":{}}'); return; }
+        if (ev === 'pusher:error') { fail(N, JSON.stringify(j.data)); return; }
+        if (ev !== 'bbo') return;
+        const d = typeof j.data === 'string' ? JSON.parse(j.data) : (j.data || {});
+        const bp = num(d.bid), ap = num(d.ask);
+        if (bp && ap)
+          publish(N, (bp + ap) / 2, epochOf(d.ts), null, `bbo ${bp}/${ap}`,
+                  {bid: bp, ask: ap, spread: ap - bp, bid_size: num(d.bidV), ask_size: num(d.askV)}, t);
+      },
+    });
+  }
+
+  function eightcap() {
+    const N = 'EC-SPX500';
+    if (!C.EC_WS) { fail(N, 'no socket URL embedded at build time'); return; }
+    let off = null;            // MT server clock - UTC, whole hours
+    openSock({
+      name: N, url: C.EC_WS,
+      open: ws => ws.send(JSON.stringify({symbols: [C.EC_SYMBOL]})),
+      msg: (raw, t) => {
+        const d = JSON.parse(raw);
+        if (d.symbol !== C.EC_SYMBOL) return;
+        const bp = num(d.bid), ap = num(d.ask);
+        let ts = epochOf(d.timestamp_ms);
+        if (ts != null) {
+          if (off == null || Math.abs(ts - off - t) > 1800) off = Math.round((ts - t) / 3600) * 3600;
+          ts -= off;
+        }
+        if (bp && ap)
+          publish(N, (bp + ap) / 2, ts, null,
+                  `bbo ${bp}/${ap}` + (off ? ` srv${off >= 0 ? '+' : ''}${(off / 3600).toFixed(0)}h` : ''),
+                  {bid: bp, ask: ap, spread: ap - bp}, t);
+      },
+    });
+  }
+
+  function b2prime() {
+    const N = 'B2-SPXUSD', RS = '\x1e';
+    let subbed = false;
+    openSock({
+      name: N, url: C.B2_WS, silent: 120, ka: [15, '{"type":6}' + RS],
+      open: ws => { subbed = false; ws.send(JSON.stringify({protocol: 'json', version: 1}) + RS); },
+      msg: (raw, t, ws) => {
+        if (!subbed) {                             // first frame is the '{}' handshake ack
+          subbed = true;
+          ws.send(JSON.stringify({type: 4, invocationId: '1', target: 'Tob',
+                                  arguments: [[C.B2_MARKET]]}) + RS);
+          return;
+        }
+        for (const part of String(raw).split(RS)) {
+          if (!part) continue;
+          const j = JSON.parse(part);
+          if (j.type === 7 || (j.type === 3 && j.error)) {
+            fail(N, `b2prime: ${j.error || 'closed'}`); ws.close(); return;
+          }
+          if (j.type !== 2) continue;
+          for (const mk of (j.item || {}).markets || []) {
+            if (mk.marketId !== C.B2_MARKET) continue;
+            const bp = num(mk.bid), ap = num(mk.ask);
+            if (bp && ap)
+              publish(N, (bp + ap) / 2, null, null, `bbo ${bp}/${ap} (no venue ts)`,
+                      {bid: bp, ask: ap, spread: ap - bp}, t);
+          }
+        }
+      },
+    });
+  }
+
+  function tradeNation() {
+    const N = 'TN-US500';
+    openSock({
+      name: N, url: C.TN_WS, silent: 120, ka: [20, '2'],      // Engine.IO v3: client pings
+      msg: (raw, t, ws) => {
+        raw = String(raw);
+        if (raw.startsWith('40')) { ws.send(`42["subscribe",${C.TN_QUOTE}]`); return; }
+        if (!raw.startsWith('42')) return;
+        const [ev, data] = JSON.parse(raw.slice(2));
+        if (ev !== 'onFeedIn' || typeof data !== 'string') return;
+        const f = data.split(',');
+        if (f.length < 7 || f[0] !== String(C.TN_QUOTE)) return;
+        const sell = num(f[1]), buy = num(f[2]), chg = num(f[3]);
+        if (!(sell && buy)) return;
+        const mid = num(f[6]) || (sell + buy) / 2;
+        publish(N, mid, null, null, `bbo ${sell}/${buy} (no venue ts)`,
+                {bid: sell, ask: buy, spread: buy - sell, day_high: num(f[4]), day_low: num(f[5]),
+                 prev_close: chg != null ? mid - chg : null}, t);
+      },
+    });
+  }
+
+  // ------------------------------------------------------- anchors + levels
+  const ANCHOR_CLASS = {};
+  for (const [n, k] of Object.entries(C.ANCHORED)) (ANCHOR_CLASS[k] = ANCHOR_CLASS[k] || []).push(n);
+  const ANCHOR = {}, ANCHOR_HOW = {}, ANCHOR_SEEN = {};
+  for (const k in ANCHOR_CLASS) ANCHOR[k] = null;
+
+  function learnAnchors() {
+    const tape = src(TAPE), es = tape.price;
+    if (!es) return;
+    const ets = tape.extra.mkt_ts || tape.recv_ts;
+    for (const [k, names] of Object.entries(ANCHOR_CLASS)) {
+      let pxs = names.map(n => pxAt(n, ets)).filter(p => p);
+      let how = 'aligned';
+      if (!pxs.length) {
+        if (ANCHOR_HOW[k] === 'aligned') continue;   // keep a good anchor rather than regress
+        how = 'naive';                               // startup, until history covers the tape
+        pxs = names.map(n => src(n).price).filter(p => p);
+      }
+      if (!pxs.length) continue;
+      const stamp = `${ets}|${es}|${how}|${pxs.length}`;
+      if (ANCHOR_SEEN[k] === stamp) continue;        // once per tape print
+      ANCHOR_SEEN[k] = stamp;
+      const m = es / median(pxs);
+      ANCHOR[k] = (ANCHOR[k] == null || ANCHOR_HOW[k] !== how) ? m
+                : (1 - C.ANCHOR_ALPHA) * ANCHOR[k] + C.ANCHOR_ALPHA * m;
+      ANCHOR_HOW[k] = how;
+    }
+  }
+
+  function consensus(levels) {
+    const t = now(), live = {};
+    for (const [name, row] of Object.entries(levels)) {
+      const st = src(name);
+      if (row.es == null || st.price == null || st.recv_ts == null) continue;
+      if (t - st.recv_ts > C.CONSENSUS_FRESH_S) continue;
+      if (st.exch_ts != null && t - st.exch_ts > C.TAPE_FRESH_S) continue;
+      live[name] = row.es;
+    }
+    const vals = Object.values(live);
+    if (!vals.length) return {px: null, n: 0, trimmed: {}, members: []};
+    const med = median(vals), trimmed = {};
+    for (const [n, v] of Object.entries(live)) if (Math.abs(v - med) > C.CONSENSUS_MAX_DEV) trimmed[n] = v - med;
+    const keep = Object.entries(live).filter(([n]) => !(n in trimmed)).map(([, v]) => v);
+    return {px: median(keep), n: keep.length, lo: Math.min(...keep), hi: Math.max(...keep),
+            members: Object.keys(live).filter(n => !(n in trimmed)).sort(), trimmed};
+  }
+
+  function levelView() {
+    learnAnchors();
+    const t = now(), rows = {};
+    for (const name of C.LEVEL) {
+      const st = src(name);
+      let es = st.price;
+      if (name in C.ANCHORED) {
+        const a = ANCHOR[C.ANCHORED[name]];
+        es = (st.price != null && a != null) ? st.price * a : null;
+      }
+      rows[name] = {es, age: st.exch_ts ? t - st.exch_ts : null, lat: st.lat_ms, note: st.note,
+                    xfer: xferS(name), ok: st.ok, err: st.err, dev: null};
+    }
+    const cons = consensus(rows);
+    let refName = null, refPx = null;
+    // futures_tracker.ranked_ref: first live venue in REF_RANK is the reference
+    for (const name of C.REF_RANK) {
+      const r = rows[name], st = src(name);
+      if (!r || r.es == null || st.recv_ts == null || t - st.recv_ts > C.CONSENSUS_FRESH_S) continue;
+      if (r.age != null && r.age > C.TAPE_FRESH_S) continue;
+      refName = name; refPx = r.es;
+      break;
+    }
+    if (refName == null) {
+      const fresh = C.LEVEL.filter(n => rows[n].es != null && rows[n].age != null && rows[n].age <= C.TAPE_FRESH_S);
+      const pool = fresh.filter(n => !(n in cons.trimmed));
+      const cand = pool.length ? pool : fresh.length ? fresh : C.LEVEL;
+      let best = 1e18;
+      for (const name of cand) {
+        const r = rows[name];
+        if (r.es == null) continue;
+        const a = r.age != null ? r.age : 1e18;
+        if (a < best) { refName = name; refPx = r.es; best = a; }
+      }
+    }
+    for (const name of C.LEVEL) {
+      const r = rows[name];
+      r.dev = (r.es != null && refPx != null) ? r.es - refPx : null;
+    }
+    return [rows, refName, refPx, cons];
+  }
+
+  function updPerMin(name) {
+    const ticks = src(name).ticks, cut = now() - 60;
+    let n = 0;
+    for (let i = ticks.length - 1; i >= 0 && ticks[i][0] >= cut; i--) n++;
+    return n;
+  }
+
+  // ------------------------------------------- dashboard.payload(), ported
+  const CONS = [], MET = {}, PREV = {};
+  function before(st, dt) {
+    const s = st.samples;
+    if (!s.length) return null;
+    const i = lastAtOrBefore(s, now() - dt);
+    return i >= 0 ? s[i][1] : null;
+  }
+  const scale = (es, q) => (es != null && q) ? es / q : null;
+  function chg(st, es, dt) {
+    const q = st.price, p0 = before(st, dt), k = scale(es, q);
+    return (p0 == null || k == null) ? null : r2((q - p0) * k);
+  }
+  function prevClose(name, st) {
+    for (const k of ['prev_day', 'prev_close', 'prev_close_price', 'prevDayPx']) {
+      const v = st.extra[k];
+      if (v) { PREV[name] = v; return v; }
+    }
+    return PREV[name] ?? null;
+  }
+  function day(name, st, es) {
+    const q = st.price, p = prevClose(name, st), k = scale(es, q);
+    return (p == null || k == null) ? null : r2((q - p) * k);
+  }
+  function consAt(t) {
+    if (!CONS.length) return null;
+    const i = lastAtOrBefore(CONS, t);
+    return i >= 0 ? CONS[i][1] : CONS[0][1];
+  }
+  function metrics(st, es, t) {
+    const k = scale(es, st.price), s = st.samples;
+    if (k == null || s.length < 3) return null;
+    const cut = t - C.MET_WIN;
+    let i = s.length - 1;
+    while (i > 0 && s[i - 1][0] >= cut) i--;
+    const seg = s.slice(i);
+    if (seg.length < 3) return null;
+    let grid = [], lastS = null;
+    for (const [ts, p] of seg) {
+      const si = Math.trunc(ts);
+      if (si !== lastS) { grid.push([si, p]); lastS = si; } else grid[grid.length - 1] = [si, p];
+    }
+    if (grid.length < 3) return null;
+    if (grid.length > 600) {
+      const stride = grid.length / 600, g = [];
+      for (let j = 0; j < 600; j++) g.push(grid[Math.floor(j * stride)]);
+      g.push(grid[grid.length - 1]);
+      grid = g;
+    }
+    const steps = [];
+    let sumSq = 0, nTrk = 0, prev = grid[0][1] * k;
+    for (const [ts, p] of grid) {
+      const v = p * k;
+      if (Math.abs(v - prev) > 1e-9) { steps.push(Math.abs(v - prev)); prev = v; }
+      const c = consAt(ts);
+      if (c != null) { sumSq += (v - c) ** 2; nTrk++; }
+    }
+    const span = grid[grid.length - 1][0] - grid[0][0];
+    if (span <= 0) return null;
+    return [nTrk ? r2(Math.sqrt(sumSq / nTrk)) : null,
+            Math.round(steps.reduce((a, b) => a + b, 0) * 60 / span * 10) / 10,
+            steps.length ? r2(Math.max(...steps)) : 0,
+            steps.length ? r2(median(steps)) : 0];
+  }
+  function metricsCached(name, st, es, t) {
+    const hit = MET[name];
+    if (hit && t - hit[0] < C.MET_EVERY) return hit[1];
+    const v = metrics(st, es, t);
+    if (v == null) return hit ? hit[1] : null;
+    MET[name] = [t, v];
+    return v;
+  }
+
+  function payload() {
+    const [levels, refName, refPx, cons] = levelView();
+    const t = now();
+    if (cons.px != null) {
+      CONS.push([t, cons.px]);
+      while (CONS.length > 8 && t - CONS[0][0] > C.MET_WIN + 60) CONS.shift();
+    }
+    const rows = [];
+    for (const name of C.LEVEL) {
+      const r = levels[name], st = src(name), age = r.age;
+      const rage = st.recv_ts ? t - st.recv_ts : null;
+      const flag = (age != null && age > C.TAPE_FRESH_S) ? 'S' : (name in cons.trimmed ? 'O' : '');
+      const first = st.samples.length ? st.samples[0][1] : null;
+      const k = scale(r.es, st.price);
+      const m = metricsCached(name, st, r.es, t) || [null, null, null, null];
+      let note = r.note;
+      if (st.err && st.price == null && st.last_err) note = `err: ${st.last_err}`;
+      rows.push([
+        name, r.es, r.dev, age, rage, r.lat, updPerMin(name), r.ok, r.err, flag, st.price,
+        chg(st, r.es, 60), chg(st, r.es, 300),
+        (first == null || k == null) ? null : r2((st.price - first) * k),
+        day(name, st, r.es), (note || '').slice(0, 64), m[0], m[1], m[2], m[3], r.xfer,
+        st.ticks.length ? Math.round(st.ticks[st.ticks.length - 1][0] * 1e4) / 1e4 : null,
+        st.chg_xts,
+      ]);
+    }
+    return {t, ref: refName, es: refPx, cons: cons.px, n: cons.n, ytdbase: C.YTD_BASE ?? null,
+            fields: C.FIELDS, rows};
+  }
+
+  // ------------------------------------------------------------ push rate
+  // 'display' = push on every display frame that has new data (so the page
+  // paints at up to the monitor's refresh), else a fixed number per second.
+  // Pushes ride requestAnimationFrame either way, so each one lands right
+  // before the page's own frame callback and is painted in the same frame:
+  // this loop is registered when the engine script runs, ahead of the page
+  // script's, and rAF runs callbacks in registration order.
+  const RATES = ['display', 60, 30, 20, 10, 5, 2, 1];
+  const RATE_KEY = 'es-static-rate';
+  const IDLE_MS = 250;           // display mode still pushes this often, so ages tick
+  const clients = new Set();
+  let rate = C.PUSH_HZ, lastPush = 0;
+  try {
+    const q = new URLSearchParams(location.search).get('hz');
+    const saved = q != null ? q : localStorage.getItem(RATE_KEY);
+    if (saved != null) rate = saved === 'display' ? 'display' : (+saved || rate);
+  } catch (e) { /* storage blocked: keep the build default */ }
+
+  function push() {
+    lastPush = performance.now();
+    CHANGED = false;
+    let msg;
+    try { msg = JSON.stringify(payload()); } catch (e) { console.error('payload', e); return; }
+    for (const c of clients) if (c.readyState === 1 && c.onmessage) c.onmessage({data: msg});
+  }
+  function tick(ts) {
+    requestAnimationFrame(tick);
+    if (!clients.size) return;
+    const since = ts - lastPush;
+    if (rate === 'display' ? (CHANGED || since >= IDLE_MS)
+                           : since >= 1000 / rate - 4) push();   // 4 ms: frame-boundary slack
+  }
+  requestAnimationFrame(tick);
+  // rAF stops in a hidden tab; keep the consensus history (trk) filling anyway
+  setInterval(() => { if (clients.size && performance.now() - lastPush > 1000) push(); }, 1000);
+
+  function setRate(r) {
+    rate = r === 'display' ? 'display' : (+r || C.PUSH_HZ);
+    try { localStorage.setItem(RATE_KEY, String(rate)); } catch (e) {}
+    return rate;
+  }
+
+  // ------------------------------------------------------------------ start
+  let started = false;
+  function start() {
+    if (started) return;
+    started = true;
+    const on = n => C.ENABLE[n] !== false;
+    if (on('spy')) {
+      const byUrl = {};
+      for (const sp of C.WS_SPY) (byUrl[sp.url] = byUrl[sp.url] || []).push(sp);
+      Object.values(byUrl).forEach(spySocket);
+      spyRest();
+      dexFeed();
+      C.POOLS.forEach(poolFeed);
+    }
+    if (on('iopen')) impliedOpen();
+    if (on('pperp')) polyPerp();
+    if (on('txyz')) tradeXyz();
+    if (on('brokers')) { capital(); eightcap(); b2prime(); tradeNation(); }
+  }
+
+  return {
+    S, ANCHOR, ANCHOR_HOW, SOCKS, payload, start, RATES, setRate,
+    get rate() { return rate; },
+    nextRate() { return setRate(RATES[(RATES.indexOf(rate) + 1) % RATES.length]); },
+    attach(c) { clients.add(c); start(); },
+    detach(c) { clients.delete(c); },
+    // console helper: ENGINE.status() -> one row per venue, errors first
+    status() {
+      const t = now();
+      return C.LEVEL.map(n => {
+        const st = src(n);
+        return {venue: n, price: st.price, ok: st.ok, err: st.err,
+                rage: st.recv_ts ? +(t - st.recv_ts).toFixed(1) : null, last_err: st.last_err};
+      });
+    },
+  };
+})();
+
+// Stands in for the page's `new WebSocket(.../ws)`: same events, fed by ENGINE.
+class EngineSocket {
+  constructor() {
+    this.readyState = 0;
+    this.onopen = this.onmessage = this.onclose = this.onerror = null;
+    setTimeout(() => {
+      this.readyState = 1;
+      ENGINE.attach(this);
+      if (this.onopen) this.onopen();
+    }, 0);
+  }
+  send() { /* the page's perf reports have no server to go to */ }
+  close() {
+    if (this.readyState === 3) return;
+    this.readyState = 3;
+    ENGINE.detach(this);
+    if (this.onclose) this.onclose();
+  }
+}
+
+</script>
+<script>
+const MAXPTS = 40000;                        // ticks kept per source
+const WINS = [['all', 0], ['60m', 3600], ['15m', 900], ['5m', 300], ['1m', 60], ['10s', 10]];
+const SORTS = ['move', 'name', 'kind', 'react', 'frozen'];
+const SORT_LABEL = {move: 'biggest move', name: 'alphabetical', kind: 'venue kind',
+                    react: 'first to move', frozen: 'frozen'};
+const CONS = '__cons';
+const MODES = ['base', 'day', 'ytd', 'quote'];
+const MODE_LABEL = {base: 'since base', day: 'day %', ytd: 'ytd %', quote: 'ES price'};
+const GROUPS = [
+  ['CME tape', ['TV']],
+  ['TradingView live', ['TV-US500F', 'TV-US500', 'TV-SPY']],
+  ['broker CFDs (direct)', ['CAP-US500', 'EC-SPX500', 'PX-US500', 'B2-SPXUSD', 'TN-US500']],
+  ['implied / events', ['IMPLIEDOPEN', 'KALSHI']],
+  ['S&P 500 perps', ['TRADEXYZ', 'POLY-PERP', 'BG-SP500', 'MX-500', 'MX-500C',
+                     'MX-500D1', 'HTX-500', 'OKX-500', 'GATE']],
+  ['SPY perps', ['BITGET', 'MEXC', 'HTX', 'DERIBIT', 'GT-SPY', 'OKX-SWAP', 'PHEMEX', 'ARCUS']],
+  ['SPY spot tokens', ['OKX-XSPY', 'OKX-XSPC', 'BG-RSPY', 'BN-SPYB', 'SPYB-SOL',
+                       'SPYx-SOL', 'SPYON-SOL']],
+  ['DEX aggregates', ['RH-SPY', 'ETH-SPYON', 'BSC-SPYON', 'BSC-SPYB', 'SPYx-DEX', 'SPYB-DEX']],
+  ['on-chain pools', ['RH-POOL', 'BSC-POOL']],
+];
+const GKEY = {}, GIDX = {};
+GROUPS.forEach((g, i) => { GIDX[g[0]] = i; g[1].forEach(n => { GKEY[n] = g[0]; }); });
+const groupOf = n => GKEY[n] || 'other';
+
+const c = document.getElementById('c'), ctx = c.getContext('2d', {alpha: false});
+const S = {ser: new Map(), live: new Map(), t: 0, win: 0, base: 'first', baseT: 0,
+           axis: 'recv', sort: 'move', frozen: [], hidden: new Set(), hl: null,
+           mx: null, dirty: true, order: [], orderT: 0, legT: 0,
+           view: null,                       // null = live; else {t0, t1} fixed
+           marker: null, drag: null, hoverT: null, plot: null,
+           mode: 'base',
+           style: 'step',                    // 'step' (tick-exact) | 'line' (trend)
+           fit: 'robust', clipped: [],       // y-axis: 'robust' (pack) | 'all'
+           // per source: k = ES points per quote unit (current learned ratio),
+           // prevQ = previous close in quote units, est = prevQ was estimated
+           par: new Map(), ytdbase: null, packDay: null};
+let W = 0, H = 0, DPR = 1;
+
+// ---------------------------------------------------------------- persistence
+const SAVE_KEY = 'es-overlay-v2';
+function save() {
+  try {
+    localStorage.setItem(SAVE_KEY, JSON.stringify({hidden: [...S.hidden], sort: S.sort,
+      axis: S.axis, base: S.base, frozen: S.frozen, mode: S.mode, style: S.style}));
+  } catch (e) {}
+}
+try {
+  const j = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null');
+  if (j) {
+    S.hidden = new Set(j.hidden || []);
+    if (SORTS.includes(j.sort)) S.sort = j.sort;
+    if (j.axis === 'venue') S.axis = 'venue';
+    if (j.base === 'window') S.base = 'window';
+    if (Array.isArray(j.frozen)) S.frozen = j.frozen;
+    if (MODES.includes(j.mode)) S.mode = j.mode;
+    if (j.style === 'line') S.style = 'line';
+  }
+} catch (e) {}
+
+// ------------------------------------------------------------------- helpers
+const setT = (id, v) => { const e = document.getElementById(id); if (e.textContent !== v) e.textContent = v; };
+const fmt = (v, d = 2) => v == null ? '—'
+  : v.toLocaleString('en-US', {minimumFractionDigits: d, maximumFractionDigits: d});
+const pctTxt = (v, d = 3) => v == null ? '—' : (v > 0 ? '+' : '') + v.toFixed(d) + '%';
+const clr = v => v == null ? '#6b7889' : v > 0 ? '#31c48d' : v < 0 ? '#f26d6d' : '#8fa3ba';
+function hue(name) {                         // stable per name across reloads
+  let h = 2166136261;
+  for (let i = 0; i < name.length; i++) h = Math.imul(h ^ name.charCodeAt(i), 16777619);
+  return (h >>> 0) % 360;
+}
+const colOf = n => n === CONS ? '#ffffff' : 'hsl(' + hue(n) + ',72%,63%)';
+function niceStep(x) {
+  if (!(x > 0) || !isFinite(x)) return 1;
+  const e = Math.pow(10, Math.floor(Math.log10(x))), f = x / e;
+  return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10) * e;
+}
+function upper(a, t) {                       // first index with a[i] > t
+  let lo = 0, hi = a.length;
+  while (lo < hi) { const m = (lo + hi) >> 1; a[m] <= t ? lo = m + 1 : hi = m; }
+  return lo;
+}
+const isStale = r => r && ((r.age != null && r.age > 30)
+  || (r.age == null && r.rage != null && r.rage > 60));
+const utc = (t, n) => new Date(t * 1000).toISOString().slice(11, n);
+
+// One step series per source. t = when we received the change; tx = the venue's
+// own stamp (falls back to t, forced monotonic so it can be searched).
+function push(name, tr, tx, v) {
+  let s = S.ser.get(name);
+  if (!s) S.ser.set(name, s = {t: [], tx: [], v: []});
+  const n = s.v.length;
+  if (n && s.v[n - 1] === v) return;         // a tick is a change, not a repeat
+  if (n) { if (tr < s.t[n - 1]) tr = s.t[n - 1]; if (tx < s.tx[n - 1]) tx = s.tx[n - 1]; }
+  s.t.push(tr); s.tx.push(tx); s.v.push(v);
+  if (s.v.length > MAXPTS) { s.t.splice(0, 5000); s.tx.splice(0, 5000); s.v.splice(0, 5000); }
+}
+const tsOf = s => S.axis === 'venue' ? s.tx : s.t;
+
+function range() {
+  if (S.view) return [S.view.t0, S.view.t1];
+  const t1 = S.t;
+  const t0 = S.win ? t1 - S.win : (S.baseT || t1 - 1);
+  return [t0, Math.max(t1, t0 + 0.05)];
+}
+// level the source stood at when 0% is measured: the base time, or the left edge
+function baseOf(s, t0) {
+  const a = tsOf(s), i = upper(a, S.base === 'window' ? t0 : S.baseT) - 1;
+  return i >= 0 ? s.v[i] : s.v[0];
+}
+function valAt(s, t) {
+  const i = upper(tsOf(s), t) - 1;
+  return i >= 0 ? s.v[i] : null;
+}
+function firstAfter(s, t) {                  // time of the first change after t
+  const a = tsOf(s), i = upper(a, t);
+  return i < a.length ? a[i] : null;
+}
+const pct = (v, b) => (v == null || !b) ? null : (v / b - 1) * 100;
+// quote -> plotted value for the current mode; null when the mode has no
+// reference for this source yet (no ratio, no close, no year-start level)
+function tfOf(n, s, t0) {
+  const p = S.par.get(n) || {};
+  if (S.mode === 'base') { const b = baseOf(s, t0); return b ? v => (v / b - 1) * 100 : null; }
+  if (S.mode === 'day') { const q = p.prevQ; return q ? v => (v / q - 1) * 100 : null; }
+  if (S.mode === 'ytd') {
+    const k = p.k, y = S.ytdbase;
+    return (k && y) ? v => (v * k / y - 1) * 100 : null;
+  }
+  const k = p.k;
+  return k ? v => v * k : null;
+}
+const isPct = () => S.mode !== 'quote';
+const valTxt = v => v == null ? '—' : isPct() ? pctTxt(v) : fmt(v, 2);
+
+// --------------------------------------------------------------------- draw
+function resize() {
+  const b = document.getElementById('wrap').getBoundingClientRect();
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  W = Math.max(200, b.width); H = Math.max(160, b.height);
+  c.width = Math.floor(W * DPR); c.height = Math.floor(H * DPR);
+  S.dirty = true;
+}
+addEventListener('resize', resize);
+
+function draw() {
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  ctx.fillStyle = '#0a0d12'; ctx.fillRect(0, 0, W, H);
+  const L = 64, R = 14, T = 14, B = 28, pw = W - L - R, ph = H - T - B;
+  const [t0, t1] = range();
+  const now = S.t;
+  const vis = [];
+  for (const [n, s] of S.ser) {
+    if (S.hidden.has(n) || !s.v.length) continue;
+    const f = tfOf(n, s, t0);
+    if (f) vis.push([n, s, f]);
+  }
+  // y range over what is on screen, including the level carried in at t0. Only
+  // "since base" pins 0 in view (every line starts there); day/ytd sit far from
+  // 0 (+0.5%, +6%), so pinning it there squeezed every line against the top.
+  const pin0 = S.mode === 'base';
+  let lo = pin0 ? 0 : Infinity, hi = pin0 ? 0 : -Infinity, nPts = 0;
+  const ext = [];                            // [name, lo, hi] per visible source
+  for (const [n, s, f] of vis) {
+    const a = tsOf(s);
+    const i0 = Math.max(0, upper(a, t0) - 1), i1 = upper(a, t1);
+    nPts = Math.max(nPts, i1 - i0);
+    let l = Infinity, h = -Infinity;
+    for (let i = i0; i < i1; i++) {
+      const p = f(s.v[i]);
+      if (p < l) l = p; if (p > h) h = p;
+    }
+    if (isFinite(l)) ext.push([n, l, h]);
+  }
+  // Robust fit: a thin venue spiking 0.2% would otherwise flatten everyone
+  // else. Fence each side at the pack's quartiles +/- 3 IQR (with a floor so a
+  // dead-calm pack does not fence out ordinary noise); sources past it keep
+  // drawing but run off the edge, and are named on the chart.
+  S.clipped = [];
+  let lows = ext.map(e => e[1]), highs = ext.map(e => e[2]);
+  if (S.fit === 'robust' && ext.length >= 5) {
+    const q = (arr, f) => { const s = arr.slice().sort((a, z) => a - z); return s[Math.floor(f * (s.length - 1))]; };
+    const spread = Math.max(q(highs, .75) - q(lows, .25), 1e-12);
+    const lf = q(lows, .25) - 3 * Math.max(q(lows, .75) - q(lows, .25), spread * .5);
+    const hf = q(highs, .75) + 3 * Math.max(q(highs, .75) - q(highs, .25), spread * .5);
+    const keep = ext.filter(e => {
+      const out = e[1] < lf || e[2] > hf;
+      if (out && e[0] !== CONS) S.clipped.push(e[0]);
+      return !out || e[0] === CONS;
+    });
+    lows = keep.map(e => e[1]); highs = keep.map(e => e[2]);
+  }
+  for (const v of lows) if (v < lo) lo = v;
+  for (const v of highs) if (v > hi) hi = v;
+  if (!isFinite(lo)) { lo = 0; hi = 1; }
+  const minSpan = isPct() ? 0.002 : 0.2;
+  if (hi - lo < minSpan) { const m = (hi + lo) / 2; hi = m + minSpan / 2; lo = m - minSpan / 2; }
+  const pad = (hi - lo) * 0.06; lo -= pad; hi += pad;
+  const X = t => L + pw * (t - t0) / (t1 - t0);
+  const Y = p => T + ph - ph * (p - lo) / (hi - lo);
+  S.plot = {L, R, T, B, pw, ph, t0, t1};
+
+  // grid
+  ctx.font = '10px ui-monospace,Menlo,Consolas,monospace';
+  ctx.lineWidth = 1;
+  const ys = niceStep((hi - lo) / Math.max(3, ph / 48));
+  const yd = Math.max(0, Math.min(5, -Math.floor(Math.log10(ys))));
+  ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+  for (let v = Math.ceil(lo / ys) * ys; v <= hi; v += ys) {
+    const y = Math.round(Y(v)) + .5;
+    ctx.strokeStyle = (isPct() && Math.abs(v) < ys / 2) ? '#3a4658' : '#161c26';
+    ctx.beginPath(); ctx.moveTo(L, y); ctx.lineTo(L + pw, y); ctx.stroke();
+    ctx.fillStyle = '#5f6c7d';
+    ctx.fillText(isPct() ? (v > 0 ? '+' : '') + v.toFixed(yd) + '%' : fmt(v, yd), L - 8, y);
+  }
+  const span = t1 - t0;
+  const steps = [0.001, 0.002, 0.005, 0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 15,
+                 30, 60, 120, 300, 600, 900, 1800, 3600, 7200];
+  const xs = steps.find(s => span / s <= Math.max(2, pw / 110)) || 7200;
+  const lab = xs < 1 ? 23 : xs < 60 ? 19 : 16;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+  for (let t = Math.ceil(t0 / xs) * xs; t <= t1; t += xs) {
+    const x = Math.round(X(t)) + .5;
+    ctx.strokeStyle = '#161c26';
+    ctx.beginPath(); ctx.moveTo(x, T); ctx.lineTo(x, T + ph); ctx.stroke();
+    ctx.fillStyle = '#5f6c7d';
+    ctx.fillText(utc(t, lab), x, T + ph + 8);
+  }
+
+  ctx.save();
+  ctx.beginPath(); ctx.rect(L, T, pw, ph); ctx.clip();
+  ctx.lineJoin = 'round';
+  const dots = nPts > 0 && nPts < pw / 7;    // sparse enough to mark every tick
+  const line = (n, s, f) => {
+    const a = tsOf(s);
+    const on = !S.hl || S.hl === n;
+    const col = colOf(n);
+    ctx.strokeStyle = col;
+    ctx.globalAlpha = on ? 1 : 0.12;
+    ctx.lineWidth = n === CONS ? 2.2 : S.hl === n ? 2.6 : 1.3;
+    ctx.setLineDash(isStale(S.live.get(n)) ? [4, 4] : []);
+    const i0 = upper(a, t0) - 1, i1 = upper(a, t1);
+    const P = v => Y(f(v));
+    ctx.beginPath();
+    let cur = null;
+    if (i0 >= 0) { cur = s.v[i0]; ctx.moveTo(L, P(cur)); }
+    const start = Math.max(0, i0 + 1);
+    if (i1 - start > pw * 3) {
+      // dense: per pixel column, one vertical stroke covering the level it
+      // entered at, its min, its max, and where it left off
+      let col = null, mn = 0, mx = 0, last = 0, first = 0;
+      const step = S.style === 'step';
+      const emit = () => {
+        if (col == null) return;
+        if (cur == null) ctx.moveTo(col, P(first));
+        else ctx.lineTo(col, P(step ? cur : first));   // flat join vs sloped join
+        ctx.lineTo(col, P(mn)); ctx.lineTo(col, P(mx)); ctx.lineTo(col, P(last));
+        cur = last;
+      };
+      for (let i = start; i < i1; i++) {
+        const x = Math.round(X(a[i])), v = s.v[i];
+        if (x !== col) { emit(); col = x; first = mn = mx = last = v; }
+        else { if (v < mn) mn = v; if (v > mx) mx = v; last = v; }
+      }
+      emit();
+    } else {
+      // sparse: steps put each change exactly at its tick time (flat until the
+      // next tick); lines join tick to tick for the smoother trend look
+      const step = S.style === 'step';
+      for (let i = start; i < i1; i++) {
+        const x = X(a[i]);
+        if (cur == null) ctx.moveTo(x, P(s.v[i]));
+        else { if (step) ctx.lineTo(x, P(cur)); ctx.lineTo(x, P(s.v[i])); }
+        cur = s.v[i];
+      }
+    }
+    if (cur != null) ctx.lineTo(X(Math.min(t1, now)), P(cur));   // hold to now
+    ctx.stroke();
+    if (dots && n !== CONS && S.style === 'step') {
+      ctx.fillStyle = col;
+      for (let i = start; i < i1; i++) {
+        ctx.beginPath(); ctx.arc(X(a[i]), P(s.v[i]), S.hl === n ? 3 : 2, 0, 7); ctx.fill();
+      }
+    }
+  };
+  for (const [n, s, f] of vis) if (n !== CONS && n !== S.hl) line(n, s, f);
+  for (const [n, s, f] of vis) if (n === CONS) line(n, s, f);
+  for (const [n, s, f] of vis) if (n === S.hl && n !== CONS) line(n, s, f);
+  ctx.restore();
+  ctx.globalAlpha = 1; ctx.setLineDash([]);
+
+  if (S.clipped.length) {
+    ctx.font = '10px ui-sans-serif,system-ui'; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+    ctx.fillStyle = '#e0a23a';
+    const txt = 'off scale (f = fit all): ' + S.clipped.slice(0, 6).join(', ')
+      + (S.clipped.length > 6 ? ' +' + (S.clipped.length - 6) : '');
+    ctx.fillText(txt, L + 6, T + 4);
+  }
+
+  // marker: the moment you want to compare reactions from
+  if (S.marker != null && S.marker >= t0 && S.marker <= t1) {
+    const x = Math.round(X(S.marker)) + .5;
+    ctx.strokeStyle = '#e0a23a'; ctx.setLineDash([5, 4]);
+    ctx.beginPath(); ctx.moveTo(x, T); ctx.lineTo(x, T + ph); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = '#e0a23a'; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+    ctx.fillText(utc(S.marker, 23), Math.min(x + 5, L + pw - 90), T + ph - 16);
+  }
+
+  // shift-drag box
+  if (S.drag && S.drag.box && S.drag.moved) {
+    const xa = Math.max(L, Math.min(S.drag.x0, S.mx)), xb = Math.min(L + pw, Math.max(S.drag.x0, S.mx));
+    ctx.fillStyle = '#4da3ff22'; ctx.fillRect(xa, T, xb - xa, ph);
+    ctx.strokeStyle = '#4da3ff88'; ctx.strokeRect(xa + .5, T + .5, xb - xa, ph);
+  }
+
+  // crosshair
+  S.hoverT = null;
+  if (S.mx != null && S.mx >= L && S.mx <= L + pw && !(S.drag && S.drag.moved)) {
+    const t = t0 + (S.mx - L) / pw * (t1 - t0);
+    S.hoverT = t;
+    ctx.strokeStyle = '#4a5768';
+    ctx.beginPath(); ctx.moveTo(S.mx + .5, T); ctx.lineTo(S.mx + .5, T + ph); ctx.stroke();
+    for (const [n, s, f] of vis) {
+      if (S.hl && S.hl !== n) continue;
+      const v = valAt(s, t);
+      if (v == null) continue;
+      const p = f(v);
+      ctx.fillStyle = colOf(n);
+      ctx.beginPath(); ctx.arc(S.mx, Y(p), n === S.hl || n === CONS ? 3.5 : 2, 0, 7); ctx.fill();
+    }
+    ctx.fillStyle = '#9fb0c6'; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+    ctx.fillText(utc(t, span < 120 ? 23 : 19), Math.min(S.mx + 6, L + pw - 90), T + 4);
+  }
+}
+
+// ------------------------------------------------------------------- legend
+const items = document.getElementById('items');
+const nodes = new Map();
+function legendRows() {
+  const [t0, t1] = range();
+  const t = S.hoverT != null ? S.hoverT : t1;
+  const out = new Map();
+  for (const [n, s] of S.ser) {
+    const f = tfOf(n, s, t0), v = valAt(s, t);
+    const p = (f && v != null) ? f(v) : null;
+    let re = null;
+    if (S.marker != null) {
+      const f = firstAfter(s, S.marker);
+      if (f != null) re = (f - S.marker) * 1000;
+    }
+    out.set(n, {p, re});
+  }
+  return out;
+}
+function computeOrder(rows) {
+  const names = [...rows.keys()].filter(n => n !== CONS);
+  const byName = (a, z) => a.localeCompare(z);
+  let list;
+  if (S.sort === 'move') {
+    const v = n => rows.get(n).p == null ? -1e9 : rows.get(n).p;
+    list = names.sort((a, z) => v(z) - v(a) || byName(a, z));
+  } else if (S.sort === 'react' && S.marker != null) {
+    const v = n => rows.get(n).re == null ? 1e12 : rows.get(n).re;
+    list = names.sort((a, z) => v(a) - v(z) || byName(a, z));
+  } else if (S.sort === 'kind') {
+    const gi = n => GIDX[groupOf(n)] == null ? 99 : GIDX[groupOf(n)];
+    list = names.sort((a, z) => gi(a) - gi(z) || byName(a, z));
+    const out = [CONS];
+    let g = null;
+    for (const n of list) {
+      if (groupOf(n) !== g) { g = groupOf(n); out.push('h:' + g); }
+      out.push(n);
+    }
+    return rows.has(CONS) ? out : out.slice(1);
+  } else if (S.sort === 'frozen') {
+    const pos = new Map(S.frozen.map((n, i) => [n, i]));
+    const v = n => pos.has(n) ? pos.get(n) : 1e6;
+    list = names.sort((a, z) => v(a) - v(z) || byName(a, z));
+  } else {
+    list = names.sort(byName);
+  }
+  return rows.has(CONS) ? [CONS, ...list] : list;
+}
+function nodeFor(k) {
+  let e = nodes.get(k);
+  if (e) return e;
+  e = document.createElement('div');
+  if (k.startsWith('h:')) {
+    const g = k.slice(2);
+    e.className = 'gh'; e.textContent = g;
+    e.onclick = () => {
+      const mem = [...S.ser.keys()].filter(n => groupOf(n) === g);
+      const allOff = mem.every(n => S.hidden.has(n));
+      mem.forEach(n => allOff ? S.hidden.delete(n) : S.hidden.add(n));
+      save(); S.dirty = true; legend(true);
+    };
+  } else {
+    e.className = 'li';
+    e.innerHTML = '<i></i><b></b><em></em><u></u>';
+    e.firstChild.style.background = colOf(k);
+    e.children[1].textContent = k === CONS ? 'CONSENSUS' : k;
+    e.onmouseenter = () => { S.hl = k; S.dirty = true; };
+    e.onmouseleave = () => { if (S.hl === k) { S.hl = null; S.dirty = true; } };
+    e.onclick = () => {
+      S.hidden.has(k) ? S.hidden.delete(k) : S.hidden.add(k); save(); S.dirty = true; legend(true);
+    };
+    e.ondblclick = () => {
+      S.hidden = new Set([...S.ser.keys()].filter(n => n !== k)); save(); S.dirty = true; legend(true);
+    };
+  }
+  nodes.set(k, e);
+  return e;
+}
+const sortLabel = () => SORT_LABEL[S.sort]
+  + (S.sort === 'react' && S.marker == null ? ' · set marker' : '');
+function legendHead() {
+  setT('lhv', MODE_LABEL[S.mode]);
+  const need = S.marker == null;
+  const u = document.getElementById('lhr');
+  // the reaction column is empty until a marker exists; say so instead of
+  // leaving a blank column (and an alphabetical "first to move" sort)
+  setT('lhr', need && S.sort === 'react' ? 'click chart' : 'first move');
+  u.classList.toggle('need', need && S.sort === 'react');
+  setT('ol', sortLabel());
+}
+function legend(force) {
+  legendHead();
+  const rows = legendRows();
+  const resort = S.sort === 'move' || S.sort === 'react';
+  if (force || !S.order.length || S.order.filter(k => !k.startsWith('h:')).length !== rows.size
+      || (resort && S.t - S.orderT >= 2)) {
+    S.order = computeOrder(rows);
+    S.orderT = S.t;
+  }
+  // drop nodes no longer in the order (e.g. group headings after a mode change)
+  const want = new Set(S.order);
+  for (const [k, e] of nodes) if (!want.has(k) && e.parentNode) e.remove();
+  S.order.forEach((k, i) => {
+    const e = nodeFor(k);
+    if (items.children[i] !== e) items.insertBefore(e, items.children[i] || null);
+    if (k.startsWith('h:')) {
+      const g = k.slice(2);
+      e.classList.toggle('off', [...S.ser.keys()].filter(n => groupOf(n) === g)
+                                               .every(n => S.hidden.has(n)));
+      return;
+    }
+    const r = rows.get(k) || {};
+    const em = e.children[2], u = e.children[3];
+    const est = S.mode === 'day' && r.p != null && (S.par.get(k) || {}).est;
+    const txt = (est ? '~' : '') + valTxt(r.p);
+    if (em.textContent !== txt) em.textContent = txt;
+    em.style.color = isPct() ? clr(r.p) : '#c6d4e6';
+    const rt = S.marker == null ? '' : r.re == null ? '—' : '+' + (r.re < 10000
+      ? r.re.toFixed(0) + 'ms' : (r.re / 1000).toFixed(1) + 's');
+    if (u.textContent !== rt) u.textContent = rt;
+    e.classList.toggle('off', S.hidden.has(k));
+    e.classList.toggle('st', isStale(S.live.get(k)));
+  });
+}
+
+// ------------------------------------------------------------------- data in
+let FI = null;
+function onMsg(ev) {
+  const m = JSON.parse(ev.data);
+  S.t = m.t;
+  if (!S.baseT) S.baseT = m.t;
+  if (!FI || FI.key !== m.fields.join()) {
+    const f = n => m.fields.indexOf(n);
+    FI = {key: m.fields.join(), n: f('name'), q: f('quote'), a: f('age'), r: f('rage'),
+          tc: f('tchg'), xc: f('xchg'), es: f('es'), cd: f('chg_day')};
+  }
+  S.ytdbase = m.ytdbase == null ? S.ytdbase : m.ytdbase;
+  // pack median day %, the fallback close for venues that publish none
+  const days = [];
+  for (const a of m.rows) {
+    const es = a[FI.es], cd = a[FI.cd];
+    if (es != null && cd != null && es - cd) days.push(cd / (es - cd) * 100);
+  }
+  days.sort((x, z) => x - z);
+  if (days.length) S.packDay = days[days.length >> 1];
+  const setPar = (name, q, k, cd) => {
+    let p = S.par.get(name);
+    if (!p) S.par.set(name, p = {k: null, prevQ: null, est: false});
+    if (k) p.k = k;
+    if (cd != null && p.k) { p.prevQ = q - cd / p.k; p.est = false; }
+    else if (p.prevQ == null && S.packDay != null) {
+      // set once, so the line keeps this venue's own moves instead of tracking
+      // the pack median as it changes
+      p.prevQ = q / (1 + S.packDay / 100); p.est = true;
+    }
+  };
+  for (const a of m.rows) {
+    const name = a[FI.n];
+    S.live.set(name, {age: a[FI.a], rage: a[FI.r]});
+    const q = a[FI.q];
+    if (q == null) continue;
+    const es = a[FI.es];
+    setPar(name, q, (es != null && q) ? es / q : null, a[FI.cd]);
+    // % move is taken on the venue's own quote, so the ES anchor (which
+    // re-learns on every CME print) cannot fake a simultaneous step everywhere
+    const tr = (FI.tc >= 0 && a[FI.tc] != null) ? a[FI.tc] : m.t;
+    const tx = (FI.xc >= 0 && a[FI.xc] != null) ? a[FI.xc] : tr;
+    push(name, tr, tx, q);
+  }
+  if (m.cons != null) { setPar(CONS, m.cons, 1, null); push(CONS, m.t, m.t, m.cons); }
+  setT('clock', utc(m.t, 19));
+  const cs = S.ser.get(CONS);
+  if (cs) {
+    const [t0] = range();
+    const f = tfOf(CONS, cs, t0);
+    const p = f ? f(cs.v[cs.v.length - 1]) : null;
+    setT('cpct', valTxt(p));
+    document.getElementById('cpct').style.color = isPct() ? clr(p) : '#c6d4e6';
+  }
+  if (!S.view) S.dirty = true;
+}
+
+// --------------------------------------------------------------- controls
+function setLive(on) {
+  if (on) S.view = null;
+  const e = document.getElementById('lv');
+  e.textContent = on ? 'live' : 'paused';
+  e.className = on ? 'on' : 'paused';
+  S.dirty = true;
+}
+const setWin = () => {
+  const i = (WINS.findIndex(w => w[1] === S.win) + 1) % WINS.length;
+  S.win = WINS[i][1]; setT('wl', WINS[i][0]); setLive(true);
+};
+const setSort = () => {
+  S.sort = SORTS[(SORTS.indexOf(S.sort) + 1) % SORTS.length];
+  if (S.sort === 'frozen') S.frozen = S.order.filter(k => !k.startsWith('h:') && k !== CONS);
+  setT('ol', SORT_LABEL[S.sort] + (S.sort === 'react' && S.marker == null ? ' (set marker)' : ''));
+  save(); legend(true);
+};
+const setBase = () => {
+  S.base = S.base === 'first' ? 'window' : 'first';
+  setT('bl', S.base === 'first' ? 'first quote' : 'window start'); save(); S.dirty = true;
+};
+const setAxis = () => {
+  S.axis = S.axis === 'recv' ? 'venue' : 'recv';
+  setT('xl', S.axis === 'recv' ? 'received' : 'venue stamp'); save(); S.dirty = true; legend(true);
+};
+const setMode = () => {
+  S.mode = MODES[(MODES.indexOf(S.mode) + 1) % MODES.length];
+  setT('vl', MODE_LABEL[S.mode]); setT('cpl', 'consensus · ' + MODE_LABEL[S.mode]);
+  save(); S.dirty = true; legend(true);
+};
+const setStyle = () => {
+  S.style = S.style === 'step' ? 'line' : 'step';
+  setT('sl', S.style === 'step' ? 'steps' : 'lines'); save(); S.dirty = true;
+};
+const rebase = () => { S.baseT = S.t; S.base = 'first'; setT('bl', 'first quote'); save(); S.dirty = true; };
+const showAll = () => { S.hidden.clear(); save(); S.dirty = true; legend(true); };
+const setMarker = t => {
+  S.marker = t;
+  setT('ol', SORT_LABEL[S.sort] + (S.sort === 'react' && t == null ? ' (set marker)' : ''));
+  S.dirty = true; legend(true);
+};
+document.getElementById('lb').onclick = () => setLive(true);
+document.getElementById('vb').onclick = setMode;
+document.getElementById('sb').onclick = setStyle;
+document.getElementById('wb').onclick = setWin;
+document.getElementById('ob').onclick = setSort;
+document.getElementById('bb').onclick = setBase;
+document.getElementById('xb').onclick = setAxis;
+document.getElementById('rb').onclick = rebase;
+document.getElementById('ab').onclick = showAll;
+addEventListener('keydown', e => {
+  const k = e.key.toLowerCase();
+  if (k === 'w') setWin(); else if (k === 'o') setSort(); else if (k === 'b') setBase();
+  else if (k === 'v') setMode(); else if (k === 's') setStyle();
+  else if (k === 'f') { S.fit = S.fit === 'robust' ? 'all' : 'robust'; S.dirty = true; }
+  else if (k === 'x') setAxis(); else if (k === 'r') rebase(); else if (k === 'a') showAll();
+  else if (k === 'l') setLive(true); else if (k === 'm') setMarker(null);
+  else if (k === 'escape') { S.hl = null; setMarker(null); }
+});
+
+// chart mouse: wheel = zoom time at cursor, drag = pan, shift-drag = box zoom,
+// click = marker, double-click = back to live
+const MIN_SPAN = 0.02;
+const tAtX = x => { const p = S.plot; return p.t0 + (x - p.L) / p.pw * (p.t1 - p.t0); };
+const relX = e => e.clientX - c.getBoundingClientRect().left;
+c.addEventListener('wheel', e => {
+  if (!S.plot) return;
+  e.preventDefault();
+  const [t0, t1] = range();
+  const tc = tAtX(Math.max(S.plot.L, Math.min(S.plot.L + S.plot.pw, relX(e))));
+  const dy = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY;   // lines -> px
+  const f = Math.pow(1.0015, dy);               // smooth on trackpads, ~1.16x per notch
+  let a = tc - (tc - t0) * f, b = tc + (t1 - tc) * f;
+  if (b - a < MIN_SPAN) { const m = (a + b) / 2; a = m - MIN_SPAN / 2; b = m + MIN_SPAN / 2; }
+  S.view = {t0: a, t1: b}; setLive(false);
+}, {passive: false});
+c.addEventListener('mousedown', e => {
+  if (e.button !== 0 || !S.plot) return;
+  const [t0, t1] = range();
+  S.drag = {x0: relX(e), t0, t1, box: e.shiftKey, moved: false};
+});
+addEventListener('mousemove', e => {
+  if (!S.plot) return;
+  const d = S.drag;
+  const b = c.getBoundingClientRect();
+  const inside = e.clientX >= b.left && e.clientX <= b.right
+    && e.clientY >= b.top && e.clientY <= b.bottom;
+  if (!inside && !d) { if (S.mx != null) { S.mx = null; S.dirty = true; } return; }
+  S.mx = relX(e);
+  if (d) {
+    if (Math.abs(S.mx - d.x0) > 3) d.moved = true;
+    if (d.moved && !d.box) {
+      const dt = (S.mx - d.x0) / S.plot.pw * (d.t1 - d.t0);
+      S.view = {t0: d.t0 - dt, t1: d.t1 - dt};
+      if (S.view.t1 !== d.t1) setLive(false);
+      c.classList.add('grab');
+    }
+  }
+  S.dirty = true;
+});
+addEventListener('mouseup', e => {
+  const d = S.drag;
+  S.drag = null; c.classList.remove('grab');
+  if (!d || !S.plot) return;
+  if (!d.moved) {
+    const x = relX(e);
+    if (x < S.plot.L || x > S.plot.L + S.plot.pw) return;
+    const t = tAtX(x);
+    // clicking on the existing marker removes it
+    const px = S.marker == null ? 1e9 : Math.abs((S.marker - S.plot.t0) / (S.plot.t1 - S.plot.t0) * S.plot.pw + S.plot.L - x);
+    setMarker(px < 5 ? null : t);
+  } else if (d.box) {
+    const a = tAtX(Math.min(d.x0, S.mx)), b = tAtX(Math.max(d.x0, S.mx));
+    if (b - a >= MIN_SPAN) { S.view = {t0: a, t1: b}; setLive(false); }
+  }
+  S.dirty = true;
+});
+c.addEventListener('mouseleave', () => { if (!S.drag) { S.mx = null; S.dirty = true; } });
+c.addEventListener('dblclick', () => { setLive(true); });
+
+// --------------------------------------------------------------------- loop
+function frame(ts) {
+  if (S.dirty) { S.dirty = false; draw(); }
+  if (ts - S.legT > 250) { S.legT = ts; legend(false); }
+  requestAnimationFrame(frame);
+}
+let sock, retry = 400;
+function connect() {
+  sock = new EngineSocket();
+  sock.onopen = () => { retry = 400; document.getElementById('dot').className = 'on'; };
+  sock.onmessage = onMsg;
+  sock.onclose = () => {
+    document.getElementById('dot').className = '';
+    setTimeout(connect, retry); retry = Math.min(retry * 2, 4000);
+  };
+  sock.onerror = () => sock.close();
+}
+setT('ol', SORT_LABEL[S.sort]);
+setT('vl', MODE_LABEL[S.mode]); setT('cpl', 'consensus · ' + MODE_LABEL[S.mode]);
+setT('sl', S.style === 'step' ? 'steps' : 'lines');
+setT('bl', S.base === 'first' ? 'first quote' : 'window start');
+setT('xl', S.axis === 'recv' ? 'received' : 'venue stamp');
+resize();
+connect();
+requestAnimationFrame(frame);
+</script>
+<script>
+(() => {
+  const lbl = () => { document.getElementById('hzl').textContent =
+    ENGINE.rate === 'display' ? 'display' : ENGINE.rate + '/s'; };
+  const next = () => { ENGINE.nextRate(); lbl(); };
+  document.getElementById('hzb').addEventListener('click', next);
+  addEventListener('keydown', e => {
+    if (e.key === 'h' || e.key === 'H') next();
+  });
+  lbl();
+})();
+</script>
+</body></html>
